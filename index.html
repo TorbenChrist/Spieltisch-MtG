@@ -195,7 +195,7 @@ function idb(mode,fn){return new Promise((ok,no)=>{const o=indexedDB.open('spiel
   o.onsuccess=()=>{const t=o.result.transaction('decks',mode),q=fn(t.objectStore('decks'));t.oncomplete=()=>{ok(q.result);o.result.close()};t.onerror=t.onabort=()=>no(t.error)}})}
 function addDeck(rec){
   for(const [k,u] of urls)if(k.startsWith(rec.id+'|')){URL.revokeObjectURL(u);urls.delete(k)}
-  rec.byK=new Map([...rec.json.karten,...rec.json.spielsteine].map(c=>[c.k,c]));decks.set(rec.id,rec);
+  rec.byK=new Map([...rec.json.karten,...(rec.json.sideboard||[]),...rec.json.spielsteine].map(c=>[c.k,c]));decks.set(rec.id,rec);
 }
 async function unzip(file){
   const tail=new DataView(await file.slice(Math.max(0,file.size-66000)).arrayBuffer());
@@ -247,7 +247,7 @@ const ZONES=['lib','hand','field','grave','exile','cz','stapel'];
 const save=()=>store.set(KEY,JSON.stringify(S));
 function newGame(){
   const d=decks.get(S.deck),all=[];
-  for(const k of d.json.karten)for(let i=0;i<k.n;i++)all.push({id:uid(),deck:d.id,k:k.k,cmd:d.json.commander.includes(k.k)});
+  for(const k of window.deckKarten?deckKarten(d):d.json.karten)for(let i=0;i<k.n;i++)all.push({id:uid(),deck:d.id,k:k.k,cmd:d.json.commander.includes(k.k)});
   S.zones[S.pid]={lib:all.filter(c=>!c.cmd),cz:all.filter(c=>c.cmd),hand:[],field:[],grave:[],exile:[],stapel:[]};
   S.pool={};S.casts={};S.cdmg={};S.angriff=S.verteidigung=null;S.wirkungen={};S.halten=false;S.land=false;S.zieht=false;
   S.mulls=0;S.life=d.json.commander.length?40:20;shuffle();draw(7);
@@ -860,7 +860,7 @@ function resumeButton(){
 <script src="qrcode.js"></script>
 <script src="paket2.js"></script>
 <script src="paket3.js"></script>
-<script src="paket4.js"></script>
+<script src="paket4.js"></script><script src="sideboard.js"></script>
 <script src="optik.js"></script>
 <script src="experte.js"></script>
 <script src="voraus.js"></script>
