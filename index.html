@@ -27,7 +27,7 @@ input{background:#0e1914;-webkit-user-select:text;user-select:text}
 .card{aspect-ratio:63/88;border-radius:5%;background:#46553f center/100% 100% no-repeat;border:1px solid #000;overflow:hidden;font-size:11px;padding:3px;flex:none;position:relative}
 .board .card{position:absolute;height:var(--h);left:calc(var(--h)*.142 + (100cqw - var(--h))*var(--x));top:calc((100cqh - var(--h))*var(--y));transition:transform .12s}
 #mine .card{touch-action:none}
-#hand .card{height:100%;touch-action:pan-x}
+#hand .card{height:100%;touch-action:none}
 .card.tapped{transform:rotate(90deg)}
 .board .card.angelegt,.board .card.traeger{z-index:1}
 .zauberdrauf{position:absolute;top:3%;width:48%;aspect-ratio:63/88;background:center/100% 100%;border:1px solid #e8b84b;border-radius:6%;box-shadow:0 1px 5px #000c;cursor:pointer;z-index:2}
@@ -682,11 +682,12 @@ function drag(e,c,from){
     if(ev.button)return;
     geisterWeg();
     const sx=ev.clientX,sy=ev.clientY,ox=c.x,oy=c.y,board=$('myboard').getBoundingClientRect(),r=e.getBoundingClientRect();
-    let moved=false,done=false,ghost=null,sentAt=0;
+    let moved=false,done=false,ghost=null,sentAt=0,blaettert=false;
+    const reihe=from==='hand'?$('hand'):null,sl=reihe?.scrollLeft,st=reihe?.scrollTop;
     const tisch3=window.tischRechner?.(),wo=(x,y)=>tisch3?tisch3(x,y):{x:x-board.left,y:y-board.top,W:board.width,H:board.height};
     try{e.setPointerCapture(ev.pointerId)}catch{}
     const timer=setTimeout(()=>{if(!moved){stop();menu(c,from)}},500);
-    const stop=()=>{done=true;clearTimeout(timer);removeEventListener('pointermove',zieh);removeEventListener('pointerup',los);removeEventListener('pointercancel',ab);if(ghost)ghost.remove()};
+    const stop=()=>{done=true;if(from==='hand')window.ziehZiel?.();clearTimeout(timer);removeEventListener('pointermove',zieh);removeEventListener('pointerup',los);removeEventListener('pointercancel',ab);if(ghost)ghost.remove()};
     const hoehe=from==='field'&&e.offsetHeight||Math.min($('myboard').clientHeight*.4,190),h=()=>hoehe, fit=v=>Math.max(0,Math.min(1,v));
     const zieh=m=>{if(m.pointerId!==ev.pointerId)return;
       if(done||(!moved&&Math.hypot(m.clientX-sx,m.clientY-sy)<9))return;
@@ -699,16 +700,28 @@ function drag(e,c,from){
         for(const a of $('myboard').querySelectorAll(`.card[data-an="${CSS.escape(c.id)}"]`)){a.style.setProperty('--x',c.x);a.style.setProperty('--y',c.y)}
         if(Date.now()-sentAt>66){sentAt=Date.now();send({t:'zug',id:c.id,x:c.x,y:c.y})}
       } else {
+        /* Finger oder Stift: solange er quer innerhalb der Hand bleibt, blättert die Hand; verlässt er sie, kommt die Karte mit */
+        if(!ghost&&ev.pointerType!=='mouse'){
+          const q=reihe.getBoundingClientRect(),dx=m.clientX-sx,dy=m.clientY-sy,
+            drin=m.clientX>=q.left&&m.clientX<=q.right&&m.clientY>=q.top&&m.clientY<=q.bottom,
+            quer=Math.abs(dx)>Math.abs(dy)?reihe.scrollWidth>reihe.clientWidth+2:reihe.scrollHeight>reihe.clientHeight+2;
+          if(drin&&quer){blaettert=true;reihe.scrollLeft=sl-dx;reihe.scrollTop=st-dy;return}
+          blaettert=false;
+        }
         if(!ghost){ghost=e.cloneNode(true);ghost.classList.add('geist');Object.assign(ghost.style,{position:'fixed',height:r.height+'px',width:r.width+'px',pointerEvents:'none',zIndex:7,opacity:.85});document.body.append(ghost)}
         ghost.style.left=m.clientX-r.width/2+'px';ghost.style.top=m.clientY-r.height/2+'px';
+        if(from==='hand')window.ziehZiel?.(m.clientX,m.clientY);
       }
     };
     const los=m=>{if(m.pointerId!==ev.pointerId)return;
       stop();
       if(!moved){if(from==='field'&&window.zahlTipp?.(c))return;if(from==='field'&&!c.an){snap();tap(c);changed()}else menu(c,from);return}
+      if(blaettert)return;
       if(from==='field'){const f=Z().field;f.splice(f.indexOf(c),1);f.push(c);changed()}
-      else if((p=>p.x>=0&&p.x<=p.W&&p.y>=0&&p.y<=p.H)(wo(m.clientX,m.clientY))){
-        play(c,from)}
+      else if(from==='hand'&&window.aufFriedhof?.(m.clientX,m.clientY)){window.ziehZiel();window.abwerfenZiehen(c)}
+      /* zählt, wenn der Finger auf dem (gekippten) Tisch ODER im sichtbaren Rechteck des Felds losgelassen wird: nicht jeder Browser rechnet die Kippung gleich */
+      else if((p=>p.x>=0&&p.x<=p.W&&p.y>=0&&p.y<=p.H)(wo(m.clientX,m.clientY))||(q=>m.clientX>=q.left&&m.clientX<=q.right&&m.clientY>=q.top&&m.clientY<=q.bottom)($('myboard').getBoundingClientRect())){
+        if(!window.abwurfOffen?.(c))play(c,from)}
     };
     const ab=m=>{if(m.pointerId!==ev.pointerId)return;stop();if(from==='field'){if(moved)undo.pop();c.x=ox;c.y=oy;render()}};
     // am Fenster lauschen: die Karte kann mitten im Ziehen neu gezeichnet werden
@@ -866,7 +879,7 @@ function resumeButton(){
 <script src="paket4.js"></script>
 <script src="optik.js"></script>
 <script src="standard.js"></script>
-<script src="format.js"></script><script src="tisch3d.js"></script><script src="blaettern.js"></script><script src="flug.js"></script><script src="effekte.js"></script><script src="klang.js"></script><script src="kachel.js"></script>
+<script src="format.js"></script><script src="tisch3d.js"></script><script src="blaettern.js"></script><script src="flug.js"></script><script src="effekte.js"></script><script src="klang.js"></script><script src="kachel.js"></script><script src="ziehen.js"></script>
 <script src="experte.js"></script>
 <script src="voraus.js"></script>
 <script src="bot.js"></script>
