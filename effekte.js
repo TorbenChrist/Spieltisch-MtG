@@ -2,7 +2,7 @@
 /* Paket 3: Zauber und Kampf. Nur Optik: hört mit, was ohnehin verschickt und angezeigt wird. Keine Regel, keine Nachricht geändert. */
 (()=>{
 if(window.BOT)return;
-const ruhig=()=>document.body.classList.contains('ruhe')||document.hidden||!S||!S.code||S.start;
+const ruhig=()=>window.stufe?.()===0||document.body.classList.contains('ruhe')||document.hidden||!S||!S.code||S.start;
 const klein=()=>matchMedia('(max-width:600px),(max-height:500px)').matches;
 
 document.head.append(el('style',{textContent:`
@@ -22,7 +22,7 @@ const blatt=el('canvas',{id:'effektbild'});document.body.append(blatt);
 const stift=blatt.getContext('2d');
 let teile=[],laeuft=false,hoechstens=klein()?120:250,zeit=0,langsam=0,gesamt=0;
 function neu(t){
-  if(teile.length>=hoechstens)return;
+  if(teile.length>=(window.stufe?.()===1?hoechstens>>1:hoechstens))return;
   gesamt++;teile.push({vx:0,vy:0,g:0,alter:0,dauer:700,r:4,dreh:0,dv:0,art:'punkt',...t});
 }
 function starten(){
@@ -78,6 +78,7 @@ const kopf=pid=>{const s=sitz(pid),e=s&&[...s.querySelectorAll('.head>b,.head>sp
 const karte=(pid,id)=>sitz(pid)?.querySelector(`.board>.card[data-id="${CSS.escape(id)}"]`);
 const tischmitte=()=>mitte($('phase'))||{x:innerWidth/2,y:innerHeight/2};
 function beben(stark){
+  if(window.stufe?.()===1)return;
   for(const m of document.querySelectorAll('#game .mat')){const d=stark?11:5;
     m.animate([{translate:'0 0'},{translate:`${d}px ${-d/2}px`},{translate:`${-d}px ${d/2}px`},{translate:`${d/2}px 0`},{translate:'0 0'}],{duration:stark?480:300,iterations:stark?2:1})}
 }

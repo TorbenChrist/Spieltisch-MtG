@@ -3,7 +3,7 @@
    Geflogen wird mit einer Kopie (.flieger) über dem Spiel; nichts hält das Spiel an. */
 (()=>{
 if(window.BOT)return;
-const ruhig=()=>document.body.classList.contains('ruhe')||document.hidden||!S||!S.code||S.start;
+const ruhig=()=>window.stufe?.()===0||document.body.classList.contains('ruhe')||document.hidden||!S||!S.code||S.start;
 const HOECHSTENS=12;
 document.head.append(el('style',{textContent:`
 .flieger{position:fixed;left:0;top:0;margin:0;z-index:35;pointer-events:none;box-shadow:0 18px 26px #000a;will-change:transform,opacity}

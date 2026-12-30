@@ -56,7 +56,7 @@ function verteilenReihen(b,W){
 const GRUPPEN=[
   ['Spiel',['draw','untap','halten','tidy','mana','shuffle','token','undo','schleifeknopf','reset']],
   ['Automatik',['auto','autotapp','autoblock']],
-  ['Ansicht',['tischknopf','mattenknopf','leistenort','gegnerklapp','handlos','ton','uhrknopf','ruheknopf']],
+  ['Ansicht',['tischknopf','effektknopf','kachelknopf','mattenknopf','leistenort','gegnerklapp','handlos','ton','uhrknopf','ruheknopf']],
   ['Mitspieler',['reden','verlauf','einladen','robo','wuerfel','bestenknopf']],
   ['Hilfe und Raum',['hilfeknopf','fehlerknopf','leave']],
 ];
