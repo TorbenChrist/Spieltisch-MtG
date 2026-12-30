@@ -28,7 +28,7 @@ function neueRunde(){
   changed();
 }
 function sieger(){
-  if(!S||!S.code||S.start||players.length<2){feld.style.display='none';gemeldet='';weggeklickt=false;return}
+  if(!S||!S.code||S.start||players.filter(p=>!p.name.startsWith('👀')).length<2){feld.style.display='none';gemeldet='';weggeklickt=false;return}
   const uebrig=players.filter(p=>!istRaus(p.pid));
   if(uebrig.length!==1){feld.style.display='none';gemeldet='';weggeklickt=false;return}
   const w=uebrig[0],ich=w.pid===S.pid,text=ich?'Du hast gewonnen!':`${w.name} hat gewonnen!`;

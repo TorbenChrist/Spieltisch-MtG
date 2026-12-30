@@ -3,7 +3,7 @@
 (()=>{
 const w20=()=>{const a=new Uint32Array(1);do crypto.getRandomValues(a);while(a[0]>=4294967280);return a[0]%20+1};
 function wuerfle(){
-  const wer=[S.pid,...players.filter(p=>p.online&&p.pid!==S.pid).map(p=>p.pid)];
+  const wer=[S.pid,...players.filter(p=>p.online&&p.pid!==S.pid&&!p.name.startsWith('👀')).map(p=>p.pid)];
   if(wer.length<2)return;
   const runden=[];let offen=wer;
   while(offen.length>1){
