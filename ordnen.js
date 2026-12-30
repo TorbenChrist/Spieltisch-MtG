@@ -33,7 +33,7 @@ WIRK.anwerber=function anwerben(vorher=[]){
   ohneSchliessen();
   // schon Gewähltes wieder anhaken; die Zahlen wären hier irreführend
   const karten=[...$('box').querySelectorAll('.pick .card')];
-  for(const c of vorher)karten.find(e=>e.dataset.id===String(c.id))?.click();
+  for(const c of Array.isArray(vorher)?vorher:[])karten.find(e=>e.dataset.id===String(c.id))?.click();
   $('box').querySelector('.grid')?.classList.add('vorauswahl');
 };
 

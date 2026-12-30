@@ -60,12 +60,14 @@ const sitz=pid=>pid===S.pid?$('mine'):document.querySelector(`#opps .seat[data-p
 function pfeile(von,ziel,ids){
   const vom=sitz(von),nach=sitz(ziel)?.getBoundingClientRect();
   if(!vom||!nach||!ids.length)return;
-  const x2=nach.left+nach.width/2,y2=nach.top+nach.height/2;
+  const x2=nach.left+nach.width/2;
   const wege=ids.slice(0,20).map(id=>(vom.querySelector(`.card[data-id="${CSS.escape(id)}"]`)||vom).getBoundingClientRect()).map((r,i)=>{
-    const x1=r.left+r.width/2,y1=r.top+r.height/2,ex=x2+(i-(ids.length-1)/2)*14;
-    return`<path d="M${x1} ${y1} Q${x1} ${(y1+y2)/2} ${ex} ${y2}" fill="none" stroke="#ff453a" stroke-width="5" stroke-linecap="round" marker-end="url(#spitze)"/>`});
+    const x1=r.left+r.width/2,y1=r.top+r.height/2,
+      y2=y1<nach.top?nach.top+6:nach.bottom-6, // Pfeil endet am Feldrand, verdeckt weder Namen noch Leben
+      ex=x2+(i-(ids.length-1)/2)*14,d=`M${x1} ${y1} Q${x1} ${(y1+y2)/2} ${ex} ${y2}`;
+    return`<path d="${d}" fill="none" stroke="#ff453a" stroke-opacity=".35" stroke-width="13" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#ff6a4a" stroke-width="4" stroke-linecap="round" stroke-dasharray="14 8" marker-end="url(#spitze)"><animate attributeName="stroke-dashoffset" from="44" to="0" dur=".7s" repeatCount="indefinite"/></path>`});
   const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.id='pfeil';
-  s.innerHTML=`<defs><marker id="spitze" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff453a"/></marker></defs>${wege.join('')}`;
+  s.innerHTML=`<defs><marker id="spitze" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff8a6a"/></marker></defs>${wege.join('')}`;
   $('pfeil')?.remove();document.body.append(s);setTimeout(()=>s.remove(),3000);
 }
 

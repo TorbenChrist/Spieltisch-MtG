@@ -103,8 +103,9 @@ function kopf(){
   }
 }
 function zaehlen(sitz,alt,neu){
-  const r=sitz.getBoundingClientRect(),zahl=el('b',{textContent:alt}),d=el('div',{className:'schaden'},zahl,el('small',{textContent:'−'+(alt-neu)}));
-  d.style.left=r.left+r.width/2+'px';d.style.top=r.top+r.height/2+'px';document.body.append(d);
+  /* neben die Kopfzeile, damit weder Name noch Lebenszahl verdeckt werden */
+  const kopf=sitz.querySelector('.head'),r=kopf.getBoundingClientRect(),ende=Math.max(r.left,...[...kopf.children].map(e=>e.getBoundingClientRect().right)),zahl=el('b',{textContent:alt}),d=el('div',{className:'schaden'},zahl,el('small',{textContent:'−'+(alt-neu)}));
+  d.style.left=Math.min(innerWidth-36,ende+40)+'px';d.style.top=Math.max(34,r.top+r.height/2+8)+'px';document.body.append(d);
   const von=performance.now();
   const lauf=t=>{const a=Math.min(1,Math.max(0,(t-von-200)/700));zahl.textContent=Math.round(alt+(neu-alt)*a);if(a<1&&d.isConnected)requestAnimationFrame(lauf)};
   requestAnimationFrame(lauf);setTimeout(()=>d.remove(),1700);
@@ -148,7 +149,7 @@ body.ruhe *,body.ruhe *::before,body.ruhe *::after{animation:none!important;tran
 .head .herz{font-size:1.45em;font-variant-numeric:tabular-nums}
 .seat[data-farbe=R]{border-color:#e0583f}.seat[data-farbe=G]{border-color:#4caf6a}.seat[data-farbe=U]{border-color:#4a9be0}.seat[data-farbe=B]{border-color:#9a7fc0}.seat[data-farbe=W]{border-color:#e8d9a0}.seat[data-farbe=M]{border-color:#e8b84b}
 .schaden{position:fixed;transform:translate(-50%,-50%);z-index:44;pointer-events:none;display:flex;flex-direction:column;align-items:center;text-shadow:0 2px 12px #000;animation:auftritt 1.7s both}
-.schaden b{font-size:clamp(48px,10vw,96px);color:#fff;font-variant-numeric:tabular-nums}.schaden small{font-size:24px;font-weight:800;color:#ff453a}
+.schaden b{font-size:clamp(34px,5vw,52px);line-height:1;color:#fff;font-variant-numeric:tabular-nums}.schaden small{font-size:24px;font-weight:800;color:#ff453a}
 #box>b:first-child{display:block;font-size:18px;margin:0 0 10px}#box h4{margin:12px 0 4px}
 #box textarea{box-sizing:border-box;width:100%;min-width:min(440px,80vw);background:#2c2c2e;color:#fff;border:1px solid #ffffff2e;border-radius:12px;padding:10px 12px;font-family:inherit}
 #box button{min-height:40px}
