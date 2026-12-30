@@ -110,10 +110,19 @@ const spontan=c=>/Instant/.test(typeOf(c))||(data(c)?.keywords||[]).includes('Fl
 const kannAntworten=()=>Z().hand.some(c=>data(c)&&spontan(c)&&reicht(costOf(c,'hand')))||
   meine().some(c=>!c.down&&faehigkeiten(c).some(f=>!(f.tappt&&c.tapped)&&reicht(alsKosten(f.kosten))));
 let passTimer=0;
+/* „Alle meine verrechnen“: passt selbst weiter, solange oben nur Eigenes liegt. Die Mitspieler können wie immer reagieren. */
+let alleMeine=false;
+const gefragt=()=>$('modal').style.display==='flex'||!!$('abwurf');
 function pruefePrio(){
   clearTimeout(passTimer);
   const T=tisch(),top=T.stapel.at(-1);
-  if(!top||T.prio!==S.pid||S.auto===false||S.halten)return;
+  if(!top||top.von!==S.pid)alleMeine=false;
+  if(!top||T.prio!==S.pid)return;
+  if(alleMeine){ // erst weiter, wenn eine Wahl (Fenster) erledigt ist
+    const lauf=()=>{if(!alleMeine)return;if(gefragt())return void(passTimer=setTimeout(lauf,400));if(tisch().stapel.at(-1)?.id===top.id&&tisch().prio===S.pid)passen(top.id)};
+    passTimer=setTimeout(lauf,350);return;
+  }
+  if(S.auto===false||S.halten)return;
   if(top.von!==S.pid&&kannAntworten())return;
   passTimer=setTimeout(()=>passen(top.id),!mehrere()?0:top.von===S.pid?300:900);
 }
@@ -137,8 +146,11 @@ window.stapelZeigen=()=>{
       if(it.text)t.append(el('div',{className:'klein',textContent:it.art==='faehigkeit'?(window.deZeile?.(it.card,it.text)??it.text):it.text}));
       if(it.von===S.pid&&it.art!=='zugende')t.append(knopf('Entfernen',()=>anfragen({a:'entfernen',id:it.id})));
       e.append(t);return e}),
-    ich?knopf(top.art==='zugende'&&top.von!==S.pid?'Passen (Zug endet)':'Passen',()=>{S.halten=false;passen(top.id);render()},{className:'main',id:'passen'})
+    ich?knopf(top.art==='zugende'&&top.von!==S.pid?'Passen (Zug endet)':'Passen',()=>{alleMeine=false;S.halten=false;passen(top.id);render()},{className:'main',id:'passen'})
        :el('i',{textContent:spielerName(T.prio)+' überlegt …'}));
+  const meineOben=[...T.stapel].reverse().findIndex(x=>x.von!==S.pid||x.art==='zugende'),anzahl=meineOben<0?T.stapel.length:meineOben;
+  if(alleMeine)box.append(knopf('Anhalten',()=>{alleMeine=false;clearTimeout(passTimer);stapelZeigen()},{id:'alle'}));
+  else if(ich&&anzahl>1)box.append(knopf(`Alle meine verrechnen (${anzahl})`,()=>{alleMeine=true;S.halten=false;pruefePrio();stapelZeigen()},{id:'alle'}));
 };
 $('halten').onclick=()=>{S.halten=!S.halten;save();render();if(!S.halten)pruefePrio()};
 $('auto').onclick=()=>{S.auto=S.auto===false;save();render();pruefePrio()};
