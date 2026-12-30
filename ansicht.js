@@ -57,7 +57,9 @@ function leiste(){
 }
 const neu=()=>{leiste();render()};
 knopfOrt.onclick=()=>show(el('b',{textContent:'Wo soll die Befehlsleiste stehen?'}),
-  el('div',{},...Object.entries(ORTE).map(([o,t])=>knopf((o===e.ort?'✔ ':'')+t,()=>{close();e.ort=o;merken();neu()},{id:'ort-'+o}))));
+  el('div',{},...Object.entries(ORTE).map(([o,t])=>knopf((o===e.ort?'✔ ':'')+t,()=>{close();e.ort=o;merken();neu()},{id:'ort-'+o}))),
+  el('p',{textContent:'Knöpfe kannst du mit der Maus an eine andere Stelle ziehen (Tablet: kurz halten).'}),
+  knopf('Reihenfolge der Knöpfe zurücksetzen',()=>{close();window.reihenfolgeZurueck()},{id:'folge-zurueck'}));
 griff.addEventListener('pointerdown',ev=>{
   ev.preventDefault();const r=bar.getBoundingClientRect(),dx=ev.clientX-r.left,dy=ev.clientY-r.top;
   const lauf=m=>{if(m.pointerId!==ev.pointerId)return;e.x=grenze(m.clientX-dx,0,innerWidth-r.width)/innerWidth;e.y=grenze(m.clientY-dy,0,innerHeight-r.height)/innerHeight;leiste()};
