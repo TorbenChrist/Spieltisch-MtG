@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Spieltisch</title>
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+body{margin:0;background:#14231c;color:#eee;font:15px system-ui,sans-serif;height:100vh;height:100dvh;overflow:hidden;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input,select{font:inherit;border-radius:8px;border:1px solid #567;padding:8px 12px;min-height:44px;background:#223b30;color:#fff}
+button{cursor:pointer}button.main{background:#2f7d55}
+input{background:#0e1914;-webkit-user-select:text;user-select:text}
+#lobby{max-width:520px;margin:0 auto;padding:16px;height:100%;overflow:auto;display:flex;flex-direction:column;gap:12px}
+#game{display:none;height:100%;flex-direction:column}
+#bar{display:flex;gap:6px;padding:4px 6px;flex-wrap:wrap;align-items:center;background:#0e1914}
+#info{font-size:13px;flex:1;min-width:140px}#warn{color:#ffd27a}
+#opps{display:flex;flex-wrap:wrap;gap:4px;padding:4px;height:32%;flex:none}
+#opps:empty::after{content:"Noch keine Mitspieler";margin:auto;opacity:.5}
+.seat{flex:1 1 30%;display:flex;flex-direction:column;min-width:0;min-height:0;background:#1b3027;border-radius:8px}
+.seat.off{filter:grayscale(1);opacity:.55}
+.seat.big{position:fixed;inset:8px;z-index:5;background:#1b3027;box-shadow:0 0 0 20px #000c}
+.head{padding:2px 8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;cursor:pointer}
+.board{position:relative;flex:1;min-height:0;overflow:hidden;container-type:size;--h:34cqh}
+#mine{flex:1;margin:0 4px}#mine .board{--h:min(40cqh,190px)}#opps .board{--h:min(40cqh,190px)}#opps .seat.big .board{--h:min(36cqh,260px)}
+#hand{display:flex;gap:4px;padding:6px;overflow-x:auto;height:22%;background:#0e1914;flex:none}
+.card{aspect-ratio:63/88;border-radius:5%;background:#46553f center/100% 100% no-repeat;border:1px solid #000;overflow:hidden;font-size:11px;padding:3px;flex:none;position:relative}
+.board .card{position:absolute;height:var(--h);left:calc(var(--h)*.142 + (100cqw - var(--h))*var(--x));top:calc((100cqh - var(--h))*var(--y));transition:transform .12s}
+#mine .card{touch-action:none}
+#hand .card{height:100%;touch-action:pan-x}
+.card.tapped{transform:rotate(90deg)}
+.board .card.angelegt,.board .card.traeger{z-index:1}
+.zauberdrauf{position:absolute;top:3%;width:48%;aspect-ratio:63/88;background:center/100% 100%;border:1px solid #e8b84b;border-radius:6%;box-shadow:0 1px 5px #000c;cursor:pointer;z-index:2}
+.board .badge{font-size:clamp(13px,calc(var(--h)*.14),24px);font-weight:700;border:1px solid #fff9;z-index:2}
+.badge.mehr{background:#1b7a35}.badge.weniger{background:#a32626}
+.zaehler{position:absolute;left:0;right:0;top:69%;display:flex;flex-direction:column;align-items:center;gap:1px;pointer-events:none;z-index:2}
+.zaehler b{background:#1b7a35;color:#fff;border:1px solid #fffc;border-radius:8px;padding:0 3px;white-space:nowrap;font-size:clamp(10px,calc(var(--h,160px)*.11),18px);line-height:1.25}
+.zaehler b.weniger{background:#a32626}.zaehler b.sporen{background:#6b4a8f}
+.gift{background:#5b2d82;color:#fff;border-radius:10px;padding:2px 9px}
+.faehig{position:absolute;left:1px;top:12%;display:flex;flex-direction:column;flex-wrap:wrap;align-content:flex-start;gap:1px;max-height:57%;z-index:3}
+.faehig i{width:clamp(13px,calc(var(--h,160px)*.155),24px);height:clamp(13px,calc(var(--h,160px)*.155),24px);border-radius:50%;border:1px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px #000a}
+.faehig svg{width:78%;height:78%}
+.ms{display:inline-flex;align-items:center;justify-content:center;width:1em;height:1em;border-radius:50%;border:1px solid #14100c;box-shadow:0 0 0 1px #fff9;flex:none;font-style:normal}
+.ms svg{width:80%;height:80%}
+.ms.zahl{background:#cfd0d2;color:#14100c;font-weight:800}.ms.zahl::before{content:""}
+.manaleiste{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:2px 3px;background:#000d;border-radius:20px;z-index:1;white-space:nowrap;font-size:clamp(11px,calc(var(--h,160px)*.13),22px);max-width:98%}
+.manaleiste b{color:#fff;font-size:.85em}
+.manaleiste:has(.ms:nth-of-type(4)){font-size:clamp(9px,calc(var(--h,160px)*.095),17px);gap:1px}
+.card.tapped .manaleiste{left:100%;bottom:auto;top:50%;transform:translate(-50%,-50%) rotate(-90deg) translateY(-65%);max-width:none}
+.card.zahlt{outline:3px solid #ffd23f;outline-offset:-3px;box-shadow:0 0 12px 3px #ffd23fcc}
+#zahlfeld{position:fixed;right:12px;top:12px;z-index:8;display:flex;gap:14px;align-items:stretch;background:#0e1914f7;border:2px solid #c9a86a;border-radius:14px;padding:12px;box-shadow:0 10px 30px #000c}
+#zahlfeld .zahlkarte{height:min(40vh,370px)}
+.zahlseite{display:flex;flex-direction:column;gap:9px;align-items:center;justify-content:center;width:190px;text-align:center}
+.kosten{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;font-size:34px}
+.kosten>.ms,.kosten .oder{opacity:.35;filter:saturate(.5)}
+.kosten>.gedeckt,.kosten .oder.gedeckt{opacity:1;filter:none;box-shadow:0 0 0 2px #3ddc6a,0 0 10px #3ddc6a}
+.kosten .oder{display:flex;gap:1px;border-radius:20px;font-size:26px}
+.stand{font-weight:700}
+#wirken{width:100%;min-height:58px;font-size:22px;font-weight:800;background:#22a047;color:#fff;border:2px solid #7df0a0;border-radius:12px}
+#wirken:disabled{background:#2c3a33;color:#8b968f;border-color:#46564d}
+#zahlabbruch{width:100%}#ohnemana{font-size:12px;opacity:.6;min-height:28px;background:none;border:none;text-decoration:underline}
+body.zahlen #preview{right:auto;left:8px}
+#hinweis{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:30;display:flex;gap:14px;align-items:center;background:#1c150df7;border:2px solid #ffb02e;border-radius:14px;padding:12px;box-shadow:0 10px 30px #000d;max-width:min(94vw,640px)}
+#hinweis>.card,#hinweis>img{height:min(32vh,300px);width:auto;flex:none}
+.hinweistext{display:flex;flex-direction:column;gap:10px;min-width:200px}
+.hinweistext .kopf{color:#ffb02e;font-weight:800;font-size:20px}
+#gelesen{min-height:52px;font-size:20px;font-weight:800;background:#22a047;color:#fff;border:2px solid #7df0a0;border-radius:12px}
+.manastand{display:flex;flex-wrap:wrap;gap:3px 7px;align-items:center;justify-content:center;font-size:13px;line-height:1.2;background:#0007;border-radius:8px;padding:4px 6px}
+.rail>.manastand{grid-column:1/-1;font-size:14px}
+.manastand span{display:inline-flex;align-items:center;gap:2px;font-weight:700}
+.manastand .ms{font-size:17px}
+#phase{display:flex;flex:none;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 6px;margin:0 4px 4px;padding:4px 10px;background:#0b140fee;border:1px solid #c9a86a80;border-radius:10px;font-size:15px}
+#phase:empty{display:none}
+#phase .wer{font-size:17px;margin-right:10px;color:#ffd23f}
+#phase span{padding:3px 10px;border-radius:14px;opacity:.45;white-space:nowrap}
+#phase span.jetzt{opacity:1;background:#ffd23f;color:#14100c;font-weight:800;font-size:17px}
+#phase.ich{border-color:#ffd23f}
+@media(max-height:820px){#phase{font-size:11px;padding:1px 6px;margin-bottom:2px;gap:2px 4px}#phase .wer{font-size:12px}#phase span{padding:0 7px}#phase span.jetzt{font-size:12px}}
+#box.mitquelle{display:flex;flex-direction:row;flex-wrap:wrap;gap:16px;align-items:flex-start;justify-content:center;width:max-content;max-width:96vw;max-height:94vh;overflow:auto}
+.quellfeld{display:flex;flex-direction:column;gap:6px;width:min(300px,86vw);text-align:center;border:2px solid #ffd23f;border-radius:12px;padding:10px;background:#0b140f}
+.quellfeld>.card{height:min(42vh,380px);width:auto;align-self:center;flex:none}
+.quelltext{text-align:left;max-height:22vh;overflow:auto}
+.quellinhalt{display:flex;flex-direction:column;gap:10px;width:min(640px,86vw)}
+.auftrag{font-weight:800;font-size:17px;color:#ffd23f}
+#lupe{display:none;position:fixed;top:50%;transform:translateY(-50%);z-index:40;height:min(86vh,760px,130vw);aspect-ratio:63/88;border-radius:4.5%;background:center/100% 100% no-repeat;box-shadow:0 10px 40px #000,0 0 0 3px #ffd23f;pointer-events:none}
+.anzahl{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#000d;border:2px solid #e8b84b;border-radius:20px;padding:1px 9px;font-size:20px;font-weight:700;color:#fff;z-index:2;pointer-events:none}
+.card.tapped .anzahl{transform:translate(-50%,-50%) rotate(-90deg)}
+#modal{display:none;position:fixed;inset:0;background:#000c;align-items:center;justify-content:center;z-index:9}
+#box{background:#1b3027;border-radius:12px;padding:12px;max-width:96vw;max-height:94%;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.menu{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+.menu>div{display:flex;flex-direction:column;gap:6px}
+.big{height:min(74dvh,640px)}
+.grid{display:flex;flex-wrap:wrap;gap:6px;max-width:760px}.grid .card{height:170px;cursor:pointer}
+#log{cursor:pointer;text-decoration:underline dotted}
+.card.back{background:repeating-linear-gradient(45deg,#4a2f1d,#4a2f1d 6px,#6b4a2b 6px,#6b4a2b 12px);color:transparent}
+.card.mine-down{opacity:.6;outline:3px dashed #d9a066;outline-offset:-3px}
+.steuer{position:absolute;left:0;right:0;top:35%;background:#e8b84b;color:#1a1205;font-weight:700;font-size:13px;text-align:center;padding:2px 0;z-index:1}
+.zone{position:relative}
+.lock{position:absolute;left:2px;top:2px;background:#000d;border-radius:10px;padding:1px 6px;font-size:14px}
+.badge{position:absolute;right:2px;bottom:2px;background:#000d;border-radius:10px;padding:1px 7px;font-size:14px;color:#fff}
+.pick{display:flex;flex-direction:column;gap:4px;align-items:center}
+#preview{display:none;position:fixed;right:8px;top:60px;height:min(62vh,520px);z-index:8;pointer-events:none}
+.seat{--mat:#1d4a34;background:radial-gradient(ellipse at 50% 40%,#ffffff14,#0000 70%),repeating-linear-gradient(45deg,#ffffff05 0 2px,#0000 2px 5px),var(--mat);border:2px solid #c9a86a66;box-shadow:inset 0 0 0 3px #0006,inset 0 0 40px #0008}
+.seat.big{background-color:var(--mat)}
+.seat[data-farbe=R]{--mat:#54211a}.seat[data-farbe=G]{--mat:#1d4a2a}.seat[data-farbe=U]{--mat:#173a5c}.seat[data-farbe=B]{--mat:#2b2533}.seat[data-farbe=W]{--mat:#6a5d40}.seat[data-farbe=M]{--mat:#5a471c}
+.mat{display:flex;flex:1;min-height:0;gap:6px;padding:0 6px 6px}
+.board{border:1px solid #ffffff26;border-radius:8px}
+.board{background:linear-gradient(#0000 calc(50% - 1px),#ffffff2e 50%,#0000 calc(50% + 1px))}
+.board::before,.board::after{position:absolute;left:0;right:0;text-align:center;font-size:clamp(12px,2.2vw,26px);font-weight:700;letter-spacing:.35em;text-transform:uppercase;opacity:.14;pointer-events:none;transform:translateY(-50%)}
+.board::before{content:"Kreaturen";top:25%}
+.board::after{content:"Länder & Mana";top:75%}
+/* Gegner gespiegelt: Länder oben, Kreaturen unten, wie am Tisch gegenüber */
+#opps .board .card{top:calc((100cqh - var(--h))*(1 - var(--y)))}
+#opps .board::before{top:75%}
+#opps .board::after{top:25%}
+.rail{display:grid;grid-template:1fr 1fr auto/1fr 1fr;gap:5px;width:clamp(128px,15vw,200px);flex:none}
+.zone{min-width:0;min-height:0;padding:0;display:flex;align-items:flex-end;justify-content:center;border:1px dashed #ffffff59;background:#0003 center/cover no-repeat;overflow:hidden;font-size:11px}
+.zone span{background:#000c;width:100%;padding:2px 0;white-space:nowrap}
+.zone.stapel{background:repeating-linear-gradient(45deg,#4a2f1d,#4a2f1d 6px,#6b4a2b 6px,#6b4a2b 12px);border-style:solid}
+.gewaehlt{outline:4px solid #e8b84b;outline-offset:-4px}.gesperrt{opacity:.4}
+button.alarm{background:#a33;animation:blink 1s infinite alternate}@keyframes blink{to{background:#e55}}
+.kampfreihe{display:flex;gap:14px;align-items:flex-start;border-bottom:1px solid #ffffff26;padding-bottom:6px;max-width:760px}
+.werte{display:flex;gap:8px}.werte span{display:flex;align-items:center;gap:4px}.werte button{min-height:32px;padding:2px 9px}
+.kampfreihe .card{height:150px}
+.vorschau{font-weight:700;color:#ffd27a;max-width:720px}
+.kmd{color:#ffb0a0;font-size:13px}
+#stapel{display:none;position:fixed;right:8px;top:110px;width:290px;max-height:52vh;overflow:auto;flex-direction:column;gap:6px;background:#0e1914f2;border:2px solid #e8b84b;border-radius:10px;padding:8px;z-index:6}
+.eintrag{display:flex;gap:8px;border:1px solid #ffffff30;border-radius:8px;padding:4px}.eintrag.oben{border-color:#e8b84b}
+.eintrag .card{height:96px;cursor:pointer}.klein{font-size:12px;opacity:.85;white-space:pre-wrap}.eintrag button{min-height:32px;padding:2px 8px;font-size:12px}
+#bar button{padding:6px 9px}
+/* Bedienleiste unten */
+#bar{order:10}
+#start{display:none;position:fixed;inset:0;z-index:7;background:#14231cfa;flex-direction:column;align-items:center;gap:10px;padding:16px;overflow:auto}
+#start h2{margin:0}
+.starthand{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:100%}
+.starthand .card{height:clamp(180px,calc((100vw - 90px) * .199),min(340px,42dvh));cursor:pointer}
+.startknoepfe{display:flex;gap:16px}.startknoepfe button{min-width:170px;min-height:56px;font-size:18px}
+.startliste{text-align:center}.startklein{display:flex;gap:8px;opacity:.7;font-size:13px}
+</style>
+</head>
+<body>
+<div id="lobby">
+  <h2>Spieltisch</h2>
+  <button class="main" id="resume" hidden></button>
+  <input id="name" placeholder="Dein Name" maxlength="20">
+  <label>Deckdatei hinzufügen (.mtgdeck.zip):<br><input type="file" id="file" accept=".zip,application/zip" multiple></label>
+  <label>Dein Deck:<br><select id="deck" style="width:100%"></select></label>
+  <button class="main" id="create">Neuen Raum eröffnen</button>
+  <div style="display:flex;gap:6px"><input id="code" placeholder="Raumcode" style="flex:1;min-width:0;text-transform:uppercase" maxlength="4"><button class="main" id="join">Beitreten</button></div>
+  <div id="msg" style="color:#ffd27a"></div>
+  <small>Den Raum eröffnet am besten ein Laptop oder PC.</small>
+</div>
+<div id="game">
+  <div id="bar">
+    <b id="room"></b>
+    <button id="draw" class="main">Ziehen</button>
+    <button id="untap">Enttappen</button>
+    <button id="kampf">⚔ Angriff</button>
+    <button id="ende">Zug beenden</button>
+    <button id="halten" title="Beim nächsten Mal nicht automatisch passen">✋ Halten</button>
+    <button id="auto">Auto-Passen: an</button>
+    <button id="autotapp">Auto-Tappen: aus</button>
+    <button id="tidy">Aufräumen</button>
+    <button id="mana">Mana: 0</button>
+    <button id="shuffle">Mischen</button>
+    <button id="token">Spielstein</button>
+    <button id="undo">Rückgängig</button>
+    <button id="reset">Neu</button>
+    <button id="leave">Raum verlassen</button>
+    <span id="info"><b id="zug"></b> <span id="net"></span> <span id="log"></span><div id="warn"></div></span>
+  </div>
+  <div id="opps"></div>
+  <div class="seat" id="mine"><div class="head" id="myhead"></div><div class="mat"><div class="board" id="myboard"></div><div class="rail"><button id="cz" class="zone"></button><button id="lib" class="zone"></button><button id="grave" class="zone"></button><button id="exile" class="zone"></button></div></div></div>
+  <div id="hand"></div>
+</div>
+<div id="stapel"></div>
+<img id="preview" alt="">
+<div id="modal"><div id="box"></div></div>
+<script src="bot-vor.js"></script>
+<script src="peerjs.min.js"></script>
+<script>
+'use strict';
+const ICE=null; // nur bei Bedarf, z. B. TURN-Dienst: [{urls:'turn:…',username:'…',credential:'…'}]
+const PREFIX='mtg-tisch-tc-', VER=2, MAX=6, KEY='spieltisch-stand';
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const rnd=n=>{const max=Math.floor(4294967296/n)*n,a=new Uint32Array(1);do crypto.getRandomValues(a);while(a[0]>=max);return a[0]%n};
+const uid=()=>Array.from({length:10},()=>'abcdefghijklmnopqrstuvwxyz0123456789'[rnd(36)]).join('');
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
+
+/* ---------- Decks ---------- */
+const decks=new Map(), urls=new Map(), memory=new Map();
+function idb(mode,fn){return new Promise((ok,no)=>{const o=indexedDB.open('spieltisch',1);
+  o.onupgradeneeded=()=>o.result.createObjectStore('decks',{keyPath:'id'});o.onerror=()=>no(o.error);
+  o.onsuccess=()=>{const t=o.result.transaction('decks',mode),q=fn(t.objectStore('decks'));t.oncomplete=()=>{ok(q.result);o.result.close()};t.onerror=t.onabort=()=>no(t.error)}})}
+function addDeck(rec){
+  for(const [k,u] of urls)if(k.startsWith(rec.id+'|')){URL.revokeObjectURL(u);urls.delete(k)}
+  rec.byK=new Map([...rec.json.karten,...rec.json.spielsteine].map(c=>[c.k,c]));decks.set(rec.id,rec);
+}
+async function unzip(file){
+  const tail=new DataView(await file.slice(Math.max(0,file.size-66000)).arrayBuffer());
+  let p=tail.byteLength-22;while(p>=0&&tail.getUint32(p,true)!==0x06054b50)p--;
+  if(p<0)throw new Error('keine gültige Spieldatei');
+  const count=tail.getUint16(p+10,true),size=tail.getUint32(p+12,true),start=tail.getUint32(p+16,true);
+  const dir=new DataView(await file.slice(start,start+size).arrayBuffer()),out=new Map(),dec=new TextDecoder();
+  for(let i=0,o=0;i<count;i++){
+    if(dir.getUint16(o+10,true)!==0)throw new Error('Datei wurde neu gepackt, bitte das Original verwenden');
+    const len=dir.getUint32(o+20,true),nl=dir.getUint16(o+28,true),el_=dir.getUint16(o+30,true),cl=dir.getUint16(o+32,true),at=dir.getUint32(o+42,true);
+    const name=dec.decode(new Uint8Array(dir.buffer,o+46,nl));
+    const lh=new DataView(await file.slice(at,at+30).arrayBuffer()),data=at+30+lh.getUint16(26,true)+lh.getUint16(28,true);
+    out.set(name,file.slice(data,data+len,name.endsWith('.webp')?'image/webp':name.endsWith('.jpg')?'image/jpeg':''));
+    o+=46+nl+el_+cl;
+  }
+  // Inhalt darf in einem Ordner liegen: dessen Namen abschneiden
+  const main=[...out.keys()].find(n=>n==='deck.json'||n.endsWith('/deck.json'));
+  if(main===undefined)return out;
+  const pre=main.slice(0,-9);
+  return new Map([...out].filter(([n])=>n.startsWith(pre)).map(([n,b])=>[n.slice(pre.length),b]));
+}
+async function importDeck(file){
+  const z=await unzip(file);
+  if(!z.has('deck.json'))throw new Error('keine Spieldatei (deck.json fehlt)');
+  const json=JSON.parse(await z.get('deck.json').text());
+  if(json.format!==1||!json.id||!Array.isArray(json.karten)||!Array.isArray(json.spielsteine))throw new Error('unbekanntes Format');
+  const blobs={};for(const [n,b] of z)if(n!=='deck.json')blobs[n]=new Blob([await b.arrayBuffer()],{type:b.type});
+  const rec={id:json.id,json,blobs};
+  try{await idb('readwrite',s=>s.put({...rec}))}catch(e){$('msg').textContent='Hinweis: Das Deck konnte nicht dauerhaft gespeichert werden.'}
+  addDeck(rec);return rec.id;
+}
+function deckList(sel){
+  $('deck').replaceChildren(...[...decks.values()].map(d=>el('option',{value:d.id,textContent:d.json.name})));
+  if(sel&&decks.has(sel))$('deck').value=sel;
+  if(!decks.size)$('deck').append(el('option',{value:'',textContent:'Noch kein Deck geladen'}));
+}
+const info=c=>{const d=decks.get(c.deck),k=d&&d.byK.get(c.k);if(!k)return{name:c.down?'verdeckte Karte':c.name||'Karte (Deck fehlt)'};
+  return c.seite&&k.rueck?k.rueck:k};
+function imgUrl(c){
+  const i=info(c);if(!i.bild)return'';const key=c.deck+'|'+i.bild;
+  if(!urls.has(key)){const b=decks.get(c.deck).blobs[i.bild];if(!b)return'';urls.set(key,URL.createObjectURL(b))}
+  return urls.get(key);
+}
+
+/* ---------- eigener Stand ---------- */
+let S=null;                       // wird nach jeder Änderung gespeichert
+const Z=()=>S.zones[S.pid];
+const ZONES=['lib','hand','field','grave','exile','cz','stapel'];
+const save=()=>store.set(KEY,JSON.stringify(S));
+function newGame(){
+  const d=decks.get(S.deck),all=[];
+  for(const k of d.json.karten)for(let i=0;i<k.n;i++)all.push({id:uid(),deck:d.id,k:k.k,cmd:d.json.commander.includes(k.k)});
+  S.zones[S.pid]={lib:all.filter(c=>!c.cmd),cz:all.filter(c=>c.cmd),hand:[],field:[],grave:[],exile:[],stapel:[]};
+  S.pool={};S.casts={};S.cdmg={};S.angriff=S.verteidigung=null;S.wirkungen={};S.halten=false;S.land=false;S.zieht=false;
+  S.mulls=0;S.life=d.json.commander.length?40:20;shuffle();draw(7);
+}
+function shuffle(){const a=Z().lib;for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}a.forEach(c=>c.id=uid())}
+function draw(n=1){const z=Z();for(let i=0;i<n&&z.lib.length;i++)z.hand.push(z.lib.shift())}
+function move(c,to,top){
+  const z=Z();for(const n of ZONES){const i=z[n].indexOf(c);if(i>=0){z[n].splice(i,1);break}}
+  if(to==='field')c.neu=true;
+  if(to!=='field'){c.neu=false;c.float=false;c.tapped=c.down=c.lock=false;delete c.sporen;if(to!=='stapel')c.seite=0;c.marken=0;delete c.x;delete c.y}
+  window.feldWechsel?.(c,to);
+  if(c.token&&to!=='field')return;
+  else if(c.x===undefined)ablegen(c,z.field);
+  if(to==='hand'||to==='lib')c.id=uid();
+  top?z[to].unshift(c):z[to].push(c);
+}
+// Verdeckte Karten gehen ohne Deck, Nummer und Name raus
+const view=c=>{const v={id:c.id,x:c.x,y:c.y,tapped:!!c.tapped,lock:!!c.lock,marken:c.marken||0,...(c.sporen?{sporen:c.sporen}:{}),...(c.wahl?{wahl:c.wahl}:{}),...(c.an?{an:c.an}:{}),...(c.kurz?{kurz:c.kurz}:{})};
+  return c.down?{...v,down:true}:{...v,deck:c.deck,k:c.k,seite:c.seite||0,...(c.token?{name:c.name}:{}),...(c.kopie?{kopie:true}:{}),...(c.xx?{xx:c.xx}:{})}};
+const publicState=()=>{const z=Z();return{mana:window.manaStand?.(),pid:S.pid,seq:S.seq,life:S.life,start:!!S.start,bereit:!!S.bereit,raus:!!S.raus,gift:S.poison||0,hand:z.hand.length,lib:z.lib.length,kd:Object.values(S.cdmg||{}),
+  field:z.field.map(view),grave:z.grave.map(view),exile:z.exile.map(view),cz:z.cz.map(c=>({...view(c),steuer:aufschlag(c)}))}};
+
+/* ---------- Kartendaten und Mana ---------- */
+const data=c=>c&&!c.token?decks.get(c.deck)?.byK.get(c.k)?.info:null;
+const face=c=>{const i=data(c);return i&&(i.card_faces?.[c.seite||0]||i)};
+const typeOf=c=>c.wahl==='__wald'?'Land — Forest':face(c)?.type_line||data(c)?.type_line||'';
+/* Was gibt diese Karte beim Tappen? Nur Länder und Artefakte mit einfachem „{T}: Add“ */
+function yields(c){
+  const i=data(c),f=face(c);if(!i||c.down||/Creature/.test(typeOf(c)))return null;
+  const m=(f.oracle_text??i.oracle_text??'').match(/(?:^|\n)\(?\{T\}: Add ([^.\n]*)/);if(!m)return null;
+  const sym=m[1].match(/\{[WUBRGC]\}/g)||[];
+  return {n:/ or |mana/.test(m[1])?1:Math.max(1,sym.length),colors:i.produced_mana||sym.map(x=>x[1])};
+}
+function sources(){
+  const out=[];
+  for(const [col,n] of Object.entries(S.pool||{}))for(let i=0;i<n;i++)out.push({colors:[col],pool:col});
+  for(const c of Z().field){const y=(!c.tapped||c.float)&&yields(c);if(y)for(let i=0;i<y.n;i++)out.push({colors:y.colors,card:c})}
+  return out;
+}
+function creatures(){return [Z().field,...Object.values(others).map(s=>s.field)].flat().filter(c=>!c.down&&(c.token||/Creature/.test(typeOf(c)))).length}
+function costOf(c,zone){
+  const f=face(c),i=data(c),text=f.mana_cost??i.mana_cost??'';let generic=0;const pips=[];
+  for(const [,s] of text.matchAll(/\{([^}]+)\}/g)){
+    if(/^\d+$/.test(s))generic+=+s;else if(s!=='X')pips.push(s.split('/'));
+  }
+  if(zone==='cz')generic+=2*((S.casts||{})[c.k]||0);
+  if(/costs \{1\} less to cast for each creature/.test(f.oracle_text||''))generic=Math.max(0,generic-creatures());
+  return {generic,pips,total:generic+pips.length};
+}
+/* bezahlt, wenn das Mana reicht: erst die Farben, dann der Rest. Überschuss bleibt im Vorrat */
+function pay(cost){
+  // Reihenfolge beim Tappen: Vorrat, dann Länder, dann Artefakte, Kreaturen zuletzt.
+  // Artefakte mit mehreren Mana (Sonnenring) kommen zuerst, wenn ihr Mana auch ganz gebraucht wird.
+  const alle=sources(),je=new Map();for(const u of alle)if(u.card)je.set(u.card,(je.get(u.card)||0)+1);
+  const rang=u=>{if(u.pool)return 0;const t=typeOf(u.card);
+    if(/Creature/.test(t))return 5;if(/\bLand\b/.test(t))return 2;return je.get(u.card)>1&&cost.generic>=je.get(u.card)?1:3};
+  const free=alle.sort((a,b)=>rang(a)-rang(b)||a.colors.length-b.colors.length),used=[];
+  const take=i=>used.push(...free.splice(i,1));
+  // jede farbige Forderung bekommt eine eigene Quelle, auch wenn dafür eine andere umverteilt werden muss
+  const wer=new Map(),suche=(p,gesehen)=>free.some((u,i)=>{
+    if(gesehen.has(i)||!u.colors.some(x=>cost.pips[p].includes(x)))return false;gesehen.add(i);
+    if(!wer.has(i)||suche(wer.get(i),gesehen)){wer.set(i,p);return true}return false});
+  for(let p=0;p<cost.pips.length;p++)if(!suche(p,new Set()))return false;
+  for(const i of [...wer.keys()].sort((a,b)=>b-a))take(i);
+  for(let g=0;g<cost.generic;g++){if(!free.length)return false;
+    // unter gleichrangigen Quellen zuerst die farblose, damit Farben frei bleiben
+    let i=free.findIndex(u=>u.colors.join()==='C'&&rang(u)<=rang(free[0]));take(i<0?0:i)}
+  const taken=new Set(used.map(u=>u.card).filter(Boolean));
+  for(const u of used)if(u.pool)S.pool[u.pool]--;
+  for(const u of free)if(taken.has(u.card))addMana(u.colors[0],1);
+  for(const c of taken){c.tapped=true;c.float=false}
+  return true;
+}
+function addMana(col,n){S.pool||={};S.pool[col]=Math.max(0,(S.pool[col]||0)+n)}
+function tap(c){c.tapped=!c.tapped;c.float=c.tapped&&!!yields(c)}
+
+/* Ordnung auf der Matte: Kreaturen oben links, anderes oben rechts, Länder unten links, Mana-Artefakte unten rechts */
+function platz(c){
+  const t=c.token?'Creature':typeOf(c);
+  if(/\bLand\b/.test(t)&&!/Creature/.test(t))return{y:1,rechts:false};
+  if(!c.down&&yields(c))return{y:1,rechts:true};
+  return{y:0,rechts:!c.down&&!!t&&!/Creature/.test(t)};
+}
+function ablegen(c,feld){
+  const b=$('myboard'),H=b.clientHeight||200,W=b.clientWidth||900,h=Math.min(H*.4,190),step=Math.min(1,h*.98/Math.max(1,W-h)),p=platz(c);
+  const da=feld.filter(o=>o!==c&&o.x!==undefined&&Math.abs(o.y-p.y)<.3),max=Math.floor(1/step+1e-6);
+  let k=0;while(k<=max&&da.some(o=>Math.abs(o.x-(p.rechts?1-k*step:k*step))<step*.6))k++;
+  // Reihe voll: dichter übereinander
+  if(k>max)k=(da.length%(max+1))+.5;
+  c.y=p.y;c.x=Math.max(0,Math.min(1,p.rechts?1-k*step:k*step));
+}
+function aufraeumen(){
+  const f=Z().field,liste=[...f].sort((a,b)=>info(a).name.localeCompare(info(b).name));
+  f.forEach(c=>delete c.x);f.length=0;
+  for(const c of liste){ablegen(c,f);f.push(c)}
+}
+
+/* Aus Hand oder Kommandozone ausspielen: Länder frei, alles andere kostet Mana */
+function play(c,zone,spot){
+  const land=data(c)?/\bLand\b/.test(typeOf(c)):false;
+  if(land){const vorher=[!!S.land,S.extra||0];return landRegel(c,()=>{snap();undo[undo.length-1]=JSON.stringify([...JSON.parse(undo.at(-1)).slice(0,4),...vorher]);S.land=true;if(spot){c.x=spot.x;c.y=spot.y}move(c,'field');say(`spielt ${info(c).name}.`);changed()})}
+  nurWennErlaubt(c,!data(c)||spontan(c),()=>zaubern(c,ziel=>{
+    const run=paid=>{
+      snap();
+      const name=info(c).name,card={id:c.id,deck:c.deck,k:c.k,seite:c.seite||0};
+      if(paid&&zone==='cz')(S.casts||={})[c.k]=(S.casts[c.k]||0)+1;
+      move(c,'stapel');c.wohin=spot||null;say(`wirkt ${name}.`);
+      stapeln({id:uid(),art:'zauber',name,card,ziel});changed();
+    };
+    if(!data(c))return run(false);
+    const grundkosten=window.kostenRegel?window.kostenRegel(c,costOf(c,zone)):costOf(c,zone);
+    (window.vorZauber||((a,k,w)=>w(k)))(c,grundkosten,cost=>{
+    const before=JSON.stringify([Z(),S.life,S.pool||{},S.casts||{}]);
+    // Rückgängig soll den Zustand vor dem Bezahlen wiederherstellen
+    const fertig=()=>{run(true);if(undo.length)undo[undo.length-1]=before};
+    // normal: Mana selbst antippen, dann „Wirken“ – außer Auto-Tappen ist eingeschaltet
+    if(cost.total&&!window.AUTO_ZAHLEN&&!window.autoTappen)return zahlStart(c,cost,fertig);
+    if(pay(cost))return fertig();
+    const have=sources().length;
+    show(el('b',{textContent:`Nicht genug Mana für ${info(c).name}`}),
+      el('div',{textContent:`Kosten: ${cost.total}${cost.pips.length?' (davon farbig: '+cost.pips.map(p=>p.join('/')).join(' ')+')':''} · verfügbar: ${have}`}),
+      el('button',{textContent:'Trotzdem ausspielen',onclick:()=>{close();run(true)}}));
+    render();
+    });
+  }));
+}
+function manaMenu(){
+  const row=col=>el('div',{},el('b',{textContent:`${{W:'Weiß',U:'Blau',B:'Schwarz',R:'Rot',G:'Grün',C:'Farblos'}[col]} im Vorrat: ${(S.pool||{})[col]||0} `}),
+    el('button',{textContent:'−1',onclick:()=>{addMana(col,-1);save();render();manaMenu()}}),
+    el('button',{textContent:'+1',onclick:()=>{addMana(col,1);save();render();manaMenu()}}));
+  show(el('b',{textContent:`Verfügbares Mana: ${sources().length}`}),...['W','U','B','R','G','C'].map(row),
+    el('div',{textContent:'Vorrat für Rituale, Schätze und Ähnliches. „Enttappen“ leert ihn.'}));
+}
+function details(c){
+  const i=data(c);if(!i)return '';
+  const f=face(c),de=window.deDetails(c,i,f),pt=f.power!==undefined?` · ${f.power}/${f.toughness}`:'';
+  const line=t=>el('div',{textContent:t,style:'white-space:pre-wrap;margin-top:4px'});
+  const box=el('div',{style:'max-width:420px;font-size:14px'},line(`${de.typ}${pt}  ${f.mana_cost??i.mana_cost??''}`),line(de.text));
+  if(de.kw.length)box.append(line('Schlüsselwörter: '+de.kw.join(', ')));
+  return box;
+}
+
+/* ---------- eingehende Daten prüfen ---------- */
+const str=(v,n=40)=>typeof v==='string'?v.slice(0,n):'';
+const num=(v,a,b)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):a;
+const cardIn=c=>({id:str(c&&c.id,12),deck:str(c&&c.deck,80),k:str(c&&c.k,8),x:num(c&&c.x,0,1),y:num(c&&c.y,0,1),tapped:!!(c&&c.tapped),lock:!!(c&&c.lock),seite:c&&c.seite?1:0,down:!!(c&&c.down),kopie:!!(c&&c.kopie),sporen:num(c&&c.sporen,0,999),xx:num(c&&c.xx,0,999),marken:Number.isFinite(c&&c.marken)?num(c.marken,-999,999):0,name:str(c&&c.name,40),...(c&&c.wahl?{wahl:str(c.wahl,30)}:{}),...(c&&c.an?{an:str(c.an,12)}:{}),...(c&&c.kurz?{kurz:{von:(Array.isArray(c.kurz.von)?c.kurz.von:[]).slice(0,6).map(v=>({deck:str(v&&v.deck,80),k:str(v&&v.k,8)})),p:num(c.kurz.p,-99,999),t:num(c.kurz.t,-99,999),kw:list(c.kurz.kw,k=>str(k,20),20)}}:{}),...(c&&c.steuer>0?{steuer:num(c.steuer,0,200)}:{})});
+const list=(a,f,n=300)=>Array.isArray(a)?a.slice(0,n).map(f):[];
+const stateIn=s=>({mana:{n:num(s.mana&&s.mana.n,0,999),f:Object.fromEntries([...'WUBRGC'].map(x=>[x,num(s.mana&&s.mana.f&&s.mana.f[x],0,999)]))},pid:str(s.pid,12),seq:num(s.seq,0,1e12),life:num(s.life,-999,9999),start:!!s.start,bereit:!!s.bereit,raus:!!s.raus,gift:num(s.gift,0,999),hand:num(s.hand,0,999),lib:num(s.lib,0,999),
+  kd:list(s.kd,x=>({name:str(x&&x.name,40),n:num(x&&x.n,0,9999)}),12),field:list(s.field,cardIn),grave:list(s.grave,cardIn),exile:list(s.exile,cardIn),cz:list(s.cz,cardIn)});
+const playerIn=p=>({pid:str(p&&p.pid,12),name:str(p&&p.name,20)||'Spieler',online:!!(p&&p.online),deck:str(p&&p.deck,80),
+  decks:list(p&&p.decks,d=>({id:str(d&&d.id,80),name:str(d&&d.name,60),version:str(d&&d.version,12)}),40)});
+
+/* ---------- Netz ---------- */
+let peer=null, host=null, conns=new Map(), players=[], others={}, lastRecv=0, gen=0, retryTimer=0, connected=false;
+const peerOpts=()=>window.PEER_OPTS||(ICE?{config:{iceServers:ICE}}:{});
+const me=()=>({pid:S.pid,name:S.name,online:true,deck:S.deck,decks:[...decks.values()].map(d=>({id:d.id,name:d.json.name,version:d.json.version}))});
+function tx(conn,msg){if(conn&&conn.open){if(window.SPY)window.SPY.push(JSON.stringify(msg));conn.send(msg)}}
+function send(msg,except){if(S.isHost){for(const [pid,c] of conns)if(pid!==except)tx(c.conn,msg)}else tx(host,msg)}
+function net(text){$('net').textContent=text}
+function publish(){S.seq++;save();send({t:'stand',s:publicState()})}
+const history=[];
+function note(text){history.unshift(text);history.length=Math.min(history.length,100);$('log').textContent=text}
+function say(text){text=S.name+' '+text;note(text);send({t:'log',text})}
+/* Rückgängig: nur Züge, bei denen nichts Verborgenes aufgedeckt wurde */
+let undo=[];
+const snap=()=>{undo.push(JSON.stringify([Z(),S.life,S.pool||{},S.casts||{},!!S.land,S.extra||0]));if(undo.length>30)undo.shift()};
+function restore(j){const [z,l,pool,casts,land,extra]=JSON.parse(j);if(land!==undefined){S.land=land;S.extra=extra}z.stapel||=[];S.zones[S.pid]=z;S.life=l;S.pool=pool;S.casts=casts}
+function roster(){players=[me(),...players.filter(p=>p.pid!==S.pid)];send({t:'raum',players});render()}
+function takeState(raw){
+  const s=stateIn(raw||{});if(!s.pid||s.pid===S.pid)return null;
+  if(others[s.pid]&&s.seq<=others[s.pid].seq)return null;
+  others[s.pid]=s;return s;
+}
+function common(m){
+  if(m.t==='zug'){const e=document.querySelector(`#opps .card[data-id="${CSS.escape(str(m.id,12))}"]`);
+    if(e){e.style.setProperty('--x',num(m.x,0,1));e.style.setProperty('--y',num(m.y,0,1))}}
+  if(m.t==='log')note(str(m.text,200));
+  if(m.t==='hinweis')window.onHinweis?.(m);
+  if(m.t==='extra')window.onExtra?.(m);
+  if(m.t==='kampf')window.onKampf?.(m);
+  if(m.t==='effekt')window.onEffekt?.(m);
+  if(m.t==='tisch'||m.t==='verrechnet'||m.t==='neutralisiert'||m.t==='neuerzug')window.stapelEmpfang?.(m);
+  if(m.t==='zeigen'){const c=cardIn(m.card);show(el('b',{textContent:str(m.von,20)+' zeigt:'}),el('div',{className:'menu'},bigCard(c)))}
+}
+function welcome(conn){
+  let pid='';
+  conn.on('data',m=>{
+    if(!m||typeof m!=='object')return;
+    if(m.t==='hallo'){
+      if(m.v!==VER){tx(conn,{t:'nein',why:'Ihr habt verschiedene Programmversionen. Bitte beide Seiten neu laden.'});return}
+      const p=playerIn(m.player);if(!p.pid||p.pid===S.pid)return;
+      if(!players.some(q=>q.pid===p.pid)&&players.length>=MAX){tx(conn,{t:'nein',why:'Der Raum ist voll.'});return}
+      pid=p.pid;const old=conns.get(pid);conns.set(pid,{conn,seen:Date.now()});if(old&&old.conn!==conn)old.conn.close();
+      p.online=true;const i=players.findIndex(q=>q.pid===pid);i<0?players.push(p):players[i]=p;
+      delete others[pid];takeState({...m.s,pid});
+      roster();
+      for(const s of [publicState(),...Object.values(others)])if(s.pid!==pid)tx(conn,{t:'stand',s});
+      send({t:'stand',s:others[pid]},pid);window.tischAn?.(conn);return;
+    }
+    const c=conns.get(pid);if(!c||c.conn!==conn)return;
+    c.seen=Date.now();const p=players.find(q=>q.pid===pid);
+    if(p&&!p.online){p.online=true;roster()}
+    if(m.t==='puls')tx(conn,{t:'puls'});
+    if(m.t==='stapel')window.stapelHost?.(m,pid);
+    if(m.t==='stand'){const s=takeState({...m.s,pid});if(s){send({t:'stand',s},pid);render()}}
+    if(['zug','log','zeigen','kampf','effekt','hinweis','extra'].includes(m.t)){const n=m.t==='kampf'||m.t==='effekt'||m.t==='extra'?{...m,von:pid}:m;common(n);send(n,pid)}
+    if(m.t==='tschuess'){conns.delete(pid);delete others[pid];players=players.filter(q=>q.pid!==pid);send({t:'weg',pid});roster()}
+  });
+  conn.on('close',()=>{const c=conns.get(pid);if(c&&c.conn===conn){conns.delete(pid);const p=players.find(q=>q.pid===pid);if(p)p.online=false;roster()}});
+}
+function startHost(){
+  const g=++gen;if(peer)peer.destroy();conns.clear();
+  net('Öffne Raum …');
+  peer=new Peer(PREFIX+S.code,peerOpts());
+  peer.on('open',()=>{if(g!==gen)return;connected=true;net('● Raum offen');roster()});
+  peer.on('connection',welcome);
+  peer.on('disconnected',()=>{if(g===gen&&!peer.destroyed)setTimeout(()=>{if(g===gen&&!peer.destroyed)peer.reconnect()},2000)});
+  peer.on('error',e=>{if(g!==gen)return;
+    if(e.type==='unavailable-id'){net('Raumcode noch belegt, neuer Versuch …');later(startHost,3000)}
+    else if(peer.destroyed||!peer.open){net('Keine Verbindung zum Vermittlungsdienst ('+e.type+')');if(peer.destroyed)later(startHost,4000)}});
+}
+function later(fn,ms){clearTimeout(retryTimer);retryTimer=setTimeout(fn,ms)}
+function startGuest(){
+  const g=++gen;connected=false;if(peer)peer.destroy();host=null;
+  net('Verbinde …');
+  const again=text=>{if(g!==gen)return;connected=false;net(text);gen++;later(startGuest,2500)};
+  peer=new Peer(peerOpts());
+  const limit=setTimeout(()=>{if(g===gen&&!connected)again('Keine Verbindung, neuer Versuch …')},12000);
+  peer.on('error',e=>{if(!connected){clearTimeout(limit);again(e.type==='peer-unavailable'?'Raum nicht gefunden, neuer Versuch …':'Verbindungsfehler, neuer Versuch …')}});
+  peer.on('open',()=>{
+    if(g!==gen)return;
+    host=peer.connect(PREFIX+S.code,{reliable:true});
+    host.on('open',()=>{if(g!==gen)return;clearTimeout(limit);connected=true;lastRecv=Date.now();others={};net('● Verbunden');
+      S.seq++;save();tx(host,{t:'hallo',v:VER,player:me(),s:publicState()})});
+    host.on('data',m=>{
+      if(g!==gen||!m||typeof m!=='object')return;lastRecv=Date.now();
+      if(m.t==='raum'){players=list(m.players,playerIn,MAX);render()}
+      if(m.t==='stand'){if(m.s&&takeState(m.s))render()}
+      if(m.t==='weg'){delete others[str(m.pid,12)];render()}
+      if(m.t==='nein'){alert(str(m.why,200));leave(false)}
+      common(m);
+    });
+    host.on('close',()=>again('Verbindung verloren, neuer Versuch …'));
+  });
+}
+setInterval(()=>{
+  if(!S||!S.code)return;
+  if(S.isHost){let changed=false;for(const p of players){const c=conns.get(p.pid);
+      if(c&&p.online&&Date.now()-c.seen>20000){p.online=false;changed=true}}if(changed)roster()}
+  else if(connected){if(Date.now()-lastRecv>16000){connected=false;startGuest()}else tx(host,{t:'puls'})}
+},5000);
+let hiddenAt=0;
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){hiddenAt=Date.now();if(S)save();return}
+  if(!S||!S.code)return;
+  if(!S.isHost&&(Date.now()-hiddenAt>8000||!connected))startGuest();
+  if(S.isHost&&peer&&peer.disconnected&&!peer.destroyed)peer.reconnect();
+});
+window.addEventListener('online',()=>{if(S&&S.code)S.isHost?(peer&&!peer.destroyed&&peer.disconnected?peer.reconnect():null):startGuest()});
+
+/* ---------- Raum betreten und verlassen ---------- */
+function enter(){
+  $('lobby').style.display='none';$('game').style.display='flex';$('room').textContent='Raum '+S.code;
+  players=[me()];others={};render();S.isHost?startHost():startGuest();
+}
+function begin(isHost){
+  const msg=t=>$('msg').textContent=t;
+  if(typeof Peer==='undefined')return msg('peerjs.min.js fehlt oder wurde nicht geladen.');
+  const deck=$('deck').value;if(!decks.has(deck))return msg('Bitte zuerst eine Deckdatei hinzufügen.');
+  const code=isHost?Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[rnd(32)]).join(''):$('code').value.trim().toUpperCase();
+  if(code.length!==4)return msg('Bitte den 4-stelligen Raumcode eingeben.');
+  const name=$('name').value.trim()||'Spieler';store.set('spieltisch-name',name);store.set('spieltisch-deck',deck);
+  let prev=null;try{prev=JSON.parse(store.get(KEY))}catch{}
+  if(!isHost&&prev&&prev.code===code&&prev.name===name&&decks.has(prev.deck)){S=prev;Z().exile||=[];Z().stapel||=[];return enter()}
+  S={pid:uid(),name,code,isHost,deck,seq:1,zones:{},life:20};newGame();save();enter();
+}
+function leave(tell=true){
+  if(tell){if(S.isHost)send({t:'log',text:S.name+' hat den Raum geschlossen.'});else tx(host,{t:'tschuess'})}
+  store.del(KEY);S=null;gen++;clearTimeout(retryTimer);setTimeout(()=>location.reload(),300);
+}
+
+/* ---------- Anzeige ---------- */
+const aufschlag=c=>c.steuer??(S.zones[S.pid]?.cz.some(o=>o.id===c.id)?2*((S.casts||{})[c.k]||0):0);
+function cardEl(c){
+  const own=!!c.deck||!!c.token, hidden=c.down&&!own, u=hidden?'':imgUrl(c);
+  const e=el('div',{className:'card'+(c.tapped?' tapped':'')+(hidden?' back':'')+(c.down&&own?' mine-down':'')});
+  e.dataset.id=c.id;if(c.an)e.dataset.an=c.an;
+  if(u)e.style.backgroundImage=`url("${u}")`;else if(!hidden)e.textContent=info(c).name;
+  const f=!c.down&&face(c),m=c.marken||0;
+  if(f&&/Creature/.test(f.type_line||'')&&/^\d+$/.test(f.power)&&/^\d+$/.test(f.toughness))e.append(el('span',{className:'badge',textContent:`${+f.power+m}/${+f.toughness+m}`}));
+  if(!c.down&&(m||c.sporen)){
+    const t=c.token?'Creature':typeOf(c),n=data(c)?.name;
+    const art=n==='The One Ring'?'Last':n==='Beastmaster Ascension'?'Quest':/Saga/.test(t)?'Kapitel':/Creature/.test(t)?(m<0?'−1/−1':'+1/+1'):'Marken';
+    const z=el('span',{className:'zaehler'});
+    if(m)z.append(el('b',{className:m<0?'weniger':'',textContent:`${art} ×${Math.abs(m)}`}));
+    if(c.sporen)z.append(el('b',{className:'sporen',textContent:`Sporen ×${c.sporen}`}));
+    e.append(z);
+  }
+  if(c.lock)e.append(el('span',{className:'lock',textContent:'🔒'}));
+  if(aufschlag(c))e.append(el('span',{className:'steuer',textContent:`+${aufschlag(c)} Mana`}));
+  /* Zauber, die nur bis zum Zugende auf genau dieser Karte liegen: klein oben drauf, zum Ansehen */
+  (c.down?[]:c.kurz?.von||[]).forEach((v,i)=>{
+    const bild=imgUrl(v);if(!bild)return;
+    const z=el('span',{className:'zauberdrauf'});z.style.backgroundImage=`url("${bild}")`;z.style.right=i*14+'%';
+    z.onpointerdown=ev=>ev.stopPropagation();z.onclick=ev=>{ev.stopPropagation();show(el('div',{className:'menu'},bigCard({deck:v.deck,k:v.k,id:'z'})),el('div',{textContent:'Wirkt bis zum Ende des Zuges.'}))};
+    z.onpointerenter=ev=>{if(ev.pointerType==='mouse'){$('preview').src=bild;$('preview').style.display='block'}};
+    z.onpointerleave=()=>$('preview').style.display='none';
+    e.append(z);
+  });
+  e.onpointerenter=ev=>{if(ev.pointerType==='mouse'&&u&&$('modal').style.display!=='flex'){$('preview').src=u;$('preview').style.display='block'}};
+  e.onpointerleave=()=>$('preview').style.display='none';
+  return e;
+}
+function onBoard(board,c){const e=cardEl(c);e.style.setProperty('--x',c.x||0);e.style.setProperty('--y',c.y||0);board.append(e);return e}
+/* Länder unten in eine Reihe: gleiche Standardländer als Haufen (getappt und ungetappt getrennt), dahinter die übrigen Länder */
+function ordne(board,feld,oben){
+  const an=new Set(feld.map(c=>c.an).filter(Boolean));
+  const land=c=>!c.down&&!c.token&&!c.an&&/\bLand\b/.test(typeOf(c))&&!/Creature/.test(typeOf(c));
+  const reihe=feld.filter(c=>land(c)&&(c.y??1)>=.7);
+  if(!reihe.length)return;
+  const haufen=new Map(),einzeln=[];
+  for(const c of reihe){
+    if(!/Basic.*Land/.test(typeOf(c))||c.marken||c.wahl||an.has(c.id)){einzeln.push([c]);continue}
+    const key=[data(c)?.name||info(c).name,c.tapped?1:0,c.lock?1:0].join('|');
+    if(!haufen.has(key))haufen.set(key,[]);haufen.get(key).push(c);
+  }
+  einzeln.sort((a,b)=>(a[0].x||0)-(b[0].x||0));
+  // ungetappte Haufen zuerst, nach Landtyp: Ebene, Insel, Sumpf, Gebirge, Wald
+  const rang=g=>{const t=typeOf(g[0]),i=['Plains','Island','Swamp','Mountain','Forest'].findIndex(a=>t.includes(a));return(g[0].tapped?100:0)+(i<0?5:i)};
+  const plaetze=[...[...haufen.keys()].sort().map(k=>haufen.get(k)).sort((a,b)=>rang(a)-rang(b)),...einzeln];
+  const H=board.clientHeight||200,W=board.clientWidth||900,h=board.querySelector('.card')?.offsetHeight||Math.min(H*.4,190);
+  const rest=feld.filter(c=>!land(c)&&!c.an&&(c.y||0)>=.7).length;
+  let step=Math.min(1,h*1.02/Math.max(1,W-h));
+  if(plaetze.length>1)step=Math.min(step,Math.max(.02,1-rest*step)/(plaetze.length-1));
+  const teil=c=>board.querySelector(`.card[data-id="${CSS.escape(c.id)}"]`);
+  const setze=(c,x,y)=>{c.x=x;c.y=y;const e=teil(c);if(e){e.style.setProperty('--x',x);e.style.setProperty('--y',y)}return e};
+  plaetze.forEach((gruppe,n)=>{
+    const x=Math.min(1,n*step);
+    gruppe.forEach((c,i)=>{
+      const e=setze(c,x,1);
+      if(!e||gruppe.length<2)return;
+      const v=Math.min(i,5);
+      e.style.marginTop=(oben?v*4:-v*4)+'px';e.style.marginLeft=v*3+'px';
+      board.append(e);
+      if(i===gruppe.length-1)e.append(el('span',{className:'anzahl',textContent:'×'+gruppe.length}));
+    });
+  });
+}
+/* Ausrüstungen und Verzauberungen liegen unter ihrem Ziel und schauen oben mit dem Namen heraus, auch beim Gegner */
+function anhaengen(){
+  const bretter=[$('myboard'),...$('opps').querySelectorAll('.board')];
+  const alle=bretter.flatMap(b=>[...b.querySelectorAll(':scope>.card')]),nachId=new Map(alle.map(e=>[e.dataset.id,e])),gruppen=new Map();
+  for(const e of alle){const ziel=e.dataset.an&&nachId.get(e.dataset.an);if(!ziel||ziel===e||ziel.dataset.an)continue;if(!gruppen.has(ziel))gruppen.set(ziel,[]);gruppen.get(ziel).push(e)}
+  for(const [ziel,teile] of gruppen){
+    const brett=ziel.parentElement,x=ziel.style.getPropertyValue('--x'),y=ziel.style.getPropertyValue('--y');
+    const h=ziel.offsetHeight,s=h*.17,oben=(brett.clientHeight-h)*(brett===$('myboard')?+y:1-y);
+    const drueber=oben>=teile.length*s; ziel.classList.add('traeger');
+    ziel.style.marginTop=drueber?'0px':teile.length*s+'px';
+    teile.forEach((e,i)=>{
+      e.style.setProperty('--x',x);e.style.setProperty('--y',y);e.classList.add('angelegt');
+      e.style.marginTop=(drueber?-(teile.length-i)*s:i*s)+'px';e.style.marginLeft='0px';
+      brett.insertBefore(e,ziel);
+      const c=Z().field.find(k=>k.id===e.dataset.id);if(c){c.x=+x;c.y=+y}
+    });
+  }
+}
+const giftMarke=n=>n?[el('b',{className:'gift',textContent:`☠ Giftmarken ${n}/10`})]:[];
+let bigSeat='';
+const kmdText=l=>el('span',{className:'kmd',textContent:l.map(x=>`⚔ ${x.name} ${x.n}/21`).join(' ')});
+function matte(deck){
+  const d=decks.get(deck);if(!d)return'';
+  const f=new Set(d.json.commander.flatMap(k=>d.byK.get(k)?.info?.color_identity||[]));
+  return f.size>1?'M':[...f][0]||'';
+}
+function warnings(){
+  const out=[];
+  for(const owner of players){const d=owner.decks.find(x=>x.id===owner.deck);if(!d)continue;
+    for(const p of players){const has=p.decks.find(x=>x.id===d.id);
+      if(!has)out.push(`Bei ${p.name} fehlt „${d.name}“.`);else if(has.version!==d.version)out.push(`${p.name} und ${owner.name} haben verschiedene Versionen von „${d.name}“.`)}}
+  if(S.deck&&decks.get(S.deck)&&!decks.get(S.deck).json.karten.some(k=>k.info))out.push('Dein Deck hat keine Kartendaten: Mana wird nicht geprüft. Deckdatei neu erstellen.');
+  return [...new Set(out)].join(' ');
+}
+function render(){
+  if(!S||!S.code)return;
+  $('preview').style.display='none';
+  const z=Z(),btn=(t,f)=>el('button',{textContent:t,onclick:f});
+  window.meineAblage?.();
+  const mb=$('myboard');mb.replaceChildren();
+  z.field.forEach(c=>drag(onBoard(mb,c),c,'field'));
+  ordne(mb,z.field,false);
+  const scroll=$('hand').scrollLeft;
+  $('hand').replaceChildren(...z.hand.map(c=>{const e=cardEl(c);drag(e,c,'hand');return e}));$('hand').scrollLeft=scroll;
+  $('myhead').replaceChildren(el('b',{textContent:S.name}),btn('−',()=>life(-1)),el('b',{textContent:'♥ '+S.life}),btn('+',()=>life(1)),...giftMarke(S.poison),
+    el('span',{textContent:`Hand ${z.hand.length} · Bibliothek ${z.lib.length}`}),kmdText(Object.values(S.cdmg||{})));
+  if(window.onKampf)kampfKnopf();
+  const zone=(id,t,n,c)=>{const e=$(id),u=c&&!c.down?imgUrl(c):'';e.replaceChildren(el('span',{textContent:`${t} ${n}`}));e.style.backgroundImage=u?`url("${u}")`:''};
+  zone('grave','Friedhof',z.grave.length,z.grave.at(-1));
+  zone('cz','Komm.',z.cz.length,z.cz[0]);
+  const st=z.cz[0]?aufschlag(z.cz[0]):0;
+  if(st)$('cz').prepend(el('b',{className:'steuer',textContent:`+${st} Mana`}));
+  zone('exile','Exil',z.exile.length,z.exile.at(-1));
+  zone('lib','Bibliothek',z.lib.length);$('lib').classList.toggle('stapel',z.lib.length>0);
+  $('mine').dataset.farbe=matte(S.deck);
+  $('undo').disabled=!undo.length;
+  $('mana').textContent=`Mana: ${sources().length}`;
+  $('warn').textContent=warnings();
+  $('opps').replaceChildren(...players.filter(p=>p.pid!==S.pid).map(p=>{
+    const s=others[p.pid]||{life:'?',hand:0,lib:0,field:[],grave:[],exile:[],cz:[]},board=el('div',{className:'board'});
+    s.field.forEach(c=>onBoard(board,c).onclick=()=>{if(!c.down)show(el('div',{className:'menu'},bigCard(c),details(c)))});
+    const zone=(t,l)=>el('button',{textContent:`${t} ${l.length}`,onclick:ev=>{ev.stopPropagation();showList(p.name+': '+t,l,c=>show(el('div',{className:'menu'},bigCard(c))))}});
+    const head=el('div',{className:'head',onclick:()=>{bigSeat=bigSeat===p.pid?'':p.pid;render()}},
+      el('b',{textContent:p.name+(p.online?'':' (getrennt)')}),el('span',{textContent:`♥ ${s.life} · Hand ${s.hand} · Bib. ${s.lib}`}),...giftMarke(s.gift),window.manaAnzeige?.(s.mana)||'',kmdText(s.kd||[]),
+      zone('Friedhof',s.grave),zone('Exil',s.exile),...(s.cz.length?[zone(s.cz[0].steuer?`Komm. +${s.cz[0].steuer} Mana ·`:'Komm.',s.cz)]:[]),el('span',{textContent:bigSeat===p.pid?'✕ verkleinern':'⤢'}));
+    board.feld=s.field;
+    const seat=el('div',{className:'seat'+(p.online?'':' off')+(bigSeat===p.pid?' big':'')},head,el('div',{className:'mat'},board));seat.dataset.farbe=matte(p.deck);seat.dataset.pid=p.pid;seat.classList.toggle('fokus',window.fokusPid===p.pid);seat.classList.toggle('dran',tisch().aktiv===p.pid);return seat;
+  }));
+  window.gegnerAblagen?.();
+  for(const b of $('opps').querySelectorAll('.board'))ordne(b,b.feld,true);
+  anhaengen();
+  window.boni?.();
+  window.stapelZeigen?.();
+}
+const changed=()=>{publish();render()};
+function life(d){snap();S.life+=d;say(`hat jetzt ${S.life} Leben.`);changed()}
+
+/* Maus und Finger: tippen = tappen (Hand: Menü), ziehen = verschieben, halten oder Rechtsklick = Menü */
+const geisterWeg=()=>document.querySelectorAll('.geist').forEach(g=>g.remove());
+function drag(e,c,from){
+  e.oncontextmenu=ev=>{ev.preventDefault();if($('modal').style.display!=='flex')menu(c,from)};
+  e.onpointerdown=ev=>{
+    if(ev.button)return;
+    geisterWeg();
+    const sx=ev.clientX,sy=ev.clientY,ox=c.x,oy=c.y,board=$('myboard').getBoundingClientRect(),r=e.getBoundingClientRect();
+    let moved=false,done=false,ghost=null,sentAt=0;
+    try{e.setPointerCapture(ev.pointerId)}catch{}
+    const timer=setTimeout(()=>{if(!moved){stop();menu(c,from)}},500);
+    const stop=()=>{done=true;clearTimeout(timer);removeEventListener('pointermove',zieh);removeEventListener('pointerup',los);removeEventListener('pointercancel',ab);if(ghost)ghost.remove()};
+    const h=()=>Math.min($('myboard').clientHeight*.4,190), fit=v=>Math.max(0,Math.min(1,v));
+    const zieh=m=>{if(m.pointerId!==ev.pointerId)return;
+      if(done||(!moved&&Math.hypot(m.clientX-sx,m.clientY-sy)<9))return;
+      if(!moved&&from==='field')snap();
+      moved=true;clearTimeout(timer);$('preview').style.display='none';
+      if(from==='field'){
+        c.x=fit(ox+(m.clientX-sx)/(board.width-h()));c.y=fit(oy+(m.clientY-sy)/(board.height-h()));
+        e.style.setProperty('--x',c.x);e.style.setProperty('--y',c.y);
+        for(const a of $('myboard').querySelectorAll(`.card[data-an="${CSS.escape(c.id)}"]`)){a.style.setProperty('--x',c.x);a.style.setProperty('--y',c.y)}
+        if(Date.now()-sentAt>66){sentAt=Date.now();send({t:'zug',id:c.id,x:c.x,y:c.y})}
+      } else {
+        if(!ghost){ghost=e.cloneNode(true);ghost.classList.add('geist');Object.assign(ghost.style,{position:'fixed',height:r.height+'px',width:r.width+'px',pointerEvents:'none',zIndex:7,opacity:.85});document.body.append(ghost)}
+        ghost.style.left=m.clientX-r.width/2+'px';ghost.style.top=m.clientY-r.height/2+'px';
+      }
+    };
+    const los=m=>{if(m.pointerId!==ev.pointerId)return;
+      stop();
+      if(!moved){if(from==='field'&&window.zahlTipp?.(c))return;if(from==='field'&&!c.an){snap();tap(c);changed()}else menu(c,from);return}
+      if(from==='field'){const f=Z().field;f.splice(f.indexOf(c),1);f.push(c);changed()}
+      else if(m.clientX>=board.left&&m.clientX<=board.right&&m.clientY>=board.top&&m.clientY<=board.bottom){
+        play(c,from)}
+    };
+    const ab=m=>{if(m.pointerId!==ev.pointerId)return;stop();if(from==='field'){if(moved)undo.pop();c.x=ox;c.y=oy;render()}};
+    // am Fenster lauschen: die Karte kann mitten im Ziehen neu gezeichnet werden
+    addEventListener('pointermove',zieh);addEventListener('pointerup',los);addEventListener('pointercancel',ab);
+  };
+}
+
+/* ---------- Fenster ---------- */
+function show(...kids){$('preview').style.display='none';$('box').replaceChildren(...kids,el('button',{textContent:'Schließen',onclick:close}));$('modal').style.display='flex'}
+function close(){$('modal').style.display='none'}
+// Nur schließen, wenn der Tipp auch außen begonnen hat (sonst schließt das Loslassen am iPad das Menü sofort)
+let downOutside=false;
+$('modal').onpointerdown=e=>downOutside=e.target===$('modal');
+$('modal').onclick=e=>{if(downOutside&&e.target===$('modal'))close();downOutside=false};
+function bigCard(c){const e=cardEl({...c,tapped:false});e.classList.add('big');e.onpointerenter=null;return e}
+function menu(c,zone,after){
+  // aus der Bibliothek kommt Verborgenes, das lässt sich nicht zurücknehmen
+  const act=(t,f,keep=true)=>el('button',{textContent:t,onclick:()=>{close();
+    if(zone==='lib'||!keep)undo=[];else snap();f();changed();after&&after()}});
+  const open=['field','grave','exile','cz'].includes(zone);
+  const to=(t,z,text,top)=>act(t,()=>{const name=c.down?'eine verdeckte Karte':info(c).name;move(c,z,top);
+    say(text.replace('%',(z==='hand'||z==='lib')&&!open?'eine Karte':name)+'.')});
+  const b=[];
+  if(zone==='hand'||zone==='cz')b.push(el('button',{textContent:zone==='cz'&&data(c)?`Ausspielen (${costOf(c,zone).total} Mana)`:'Ausspielen',onclick:()=>{close();play(c,zone);after&&after()}}));
+  if(zone!=='field')b.push(to(zone==='hand'||zone==='cz'?'Ohne Kosten aufs Feld':'Aufs Feld','field','bringt % aufs Feld'),act('Verdeckt ausspielen',()=>{c.down=true;move(c,'field');say('legt eine verdeckte Karte.')}));
+  if(zone==='field'){
+    b.push(act(c.tapped?'Enttappen':'Tappen',()=>tap(c)),
+      act(c.lock?'Sperre lösen':'Sperren (bleibt getappt)',()=>{c.lock=!c.lock;if(c.lock&&!c.tapped){c.tapped=true;c.float=false}}),
+      act('Marke +1',()=>c.marken=(c.marken||0)+1),act('Marke −1',()=>c.marken=(c.marken||0)-1));
+    if(!c.token)b.push(act(c.down?'Aufdecken':'Verdecken',()=>{c.down=!c.down;say(c.down?'verdeckt eine Karte.':`deckt ${info(c).name} auf.`)}));
+    const k=decks.get(c.deck)?.byK.get(c.k);if(k&&k.rueck&&!c.down)b.push(act('Umdrehen',()=>c.seite=c.seite?0:1))
+  }
+  if(zone==='field')b.push(...(window.kartenAktionen?.(c)||[]));
+  if(zone==='grave'||zone==='exile')b.push(...(window.ablageAktionen?.(c,zone)||[]));
+  if(c.token)b.push(act('Spielstein entfernen',()=>{move(c,'grave');say(`entfernt ${info(c).name}.`)}));
+  else{
+    if(zone!=='hand')b.push(to('Auf die Hand','hand','nimmt % auf die Hand'));
+    if(zone!=='grave')b.push(to('In den Friedhof','grave','legt % in den Friedhof'));
+    if(zone!=='exile')b.push(to('Ins Exil','exile','schickt % ins Exil'));
+    if(c.cmd&&zone!=='cz')b.push(to('In die Kommandozone','cz','legt % in die Kommandozone'));
+    b.push(to('Oben auf die Bibliothek','lib','legt % oben auf die Bibliothek',true),to('Unter die Bibliothek','lib','legt % unter die Bibliothek'));
+    if(zone==='hand'||zone==='lib')b.push(act('Allen zeigen',()=>{send({t:'zeigen',von:S.name,card:{id:uid(),deck:c.deck,k:c.k}});say(`zeigt ${info(c).name}.`)},false));
+  }
+  if(zone==='hand')b.push(...(window.handAktionen?.(c)||[]));
+  let bild=bigCard(c),text=el('div',{},details(c)),gezeigt=c.seite||0;
+  const doppelt=!c.down&&decks.get(c.deck)?.byK.get(c.k)?.rueck;
+  if(doppelt){
+    b.unshift(el('button',{textContent:'🔄 Andere Seite ansehen',id:'andere',onclick:()=>{gezeigt=gezeigt?0:1;const k={...c,seite:gezeigt};const neu=bigCard(k);bild.replaceWith(neu);bild=neu;text.replaceChildren(details(k))}}));
+    if((zone==='hand'||zone==='cz')&&data(c)?.layout==='modal_dfc')b.push(el('button',{textContent:'Rückseite ausspielen',onclick:()=>{close();c.seite=1;play(c,zone);after&&after()}}));
+  }
+  show(el('div',{className:'menu'},bild,el('div',{},...b),text));
+}
+/* ---------- Bibliothek ---------- */
+function libMenu(){
+  const n=el('input',{type:'number',value:3,min:1,max:99,style:'width:80px'});
+  show(el('b',{textContent:`Bibliothek: ${Z().lib.length} Karten`}),
+    el('button',{textContent:'Ganz durchsuchen',onclick:()=>{undo=[];say('durchsucht die Bibliothek.');search()}}),
+    el('div',{},el('button',{textContent:'Oberste ansehen:',onclick:()=>{const x=Math.max(1,Math.min(Z().lib.length,+n.value||1));undo=[];say(`sieht sich die obersten ${x} Karten an.`);changed();topCards(Z().lib.slice(0,x))}}),' ',n));
+}
+function search(){
+  showList('Deine Bibliothek, oben zuerst',Z().lib,c=>menu(c,'lib'));
+  $('box').append(el('button',{textContent:'Mischen und schließen',onclick:()=>{close();shuffle();say('mischt.');changed()}}));
+}
+// die angesehenen Karten: umsortieren, nach unten legen oder über das Menü woanders hin
+function topCards(seen){
+  const lib=Z().lib; seen=seen.filter(c=>lib.includes(c)).sort((a,b)=>lib.indexOf(a)-lib.indexOf(b));
+  if(!seen.length)return close();
+  const swap=(i,j)=>{const a=lib.indexOf(seen[i]),b=lib.indexOf(seen[j]);[lib[a],lib[b]]=[lib[b],lib[a]];changed();topCards(seen)};
+  show(el('b',{textContent:'Oberste Karten, links liegt ganz oben'}),el('div',{className:'grid'},...seen.map((c,i)=>{
+    const e=cardEl(c);e.onclick=()=>menu(c,'lib',()=>topCards(seen.filter(x=>x!==c)));
+    return el('div',{className:'pick'},e,el('div',{},
+      el('button',{textContent:'◀',disabled:i===0,onclick:()=>swap(i,i-1)}),
+      el('button',{textContent:'▶',disabled:i===seen.length-1,onclick:()=>swap(i,i+1)})),
+      el('button',{textContent:'Nach unten',onclick:()=>{move(c,'lib');say('legt eine Karte unter die Bibliothek.');changed();topCards(seen.filter(x=>x!==c))}}));
+  })));
+}
+function tokenMenu(){
+  const make=t=>{close();snap();const c={id:uid(),token:true,deck:S.deck,...t};
+    move(c,'field');say(`erzeugt ${info(c).name}.`);changed()};
+  const d=decks.get(S.deck),name=el('input',{placeholder:'z. B. Goblin 1/1',maxLength:40});
+  show(el('b',{textContent:'Spielstein erzeugen'}),
+    el('div',{className:'grid'},...d.json.spielsteine.map(t=>{const e=cardEl({id:'',deck:S.deck,k:t.k});e.onclick=()=>make({k:t.k,name:t.name});return e})),
+    el('div',{},name,' ',el('button',{textContent:'Erzeugen',onclick:()=>make({name:name.value.trim()||'Spielstein'})})));
+}
+function showList(title,l,pick){
+  show(el('b',{textContent:`${title} (${l.length})`}),el('div',{className:'grid'},...l.map(c=>{const e=cardEl({...c,tapped:false});e.onclick=()=>pick(c);return e})));
+}
+
+// ziehen geht nur einmal im eigenen Zug, und nur wenn es nicht schon von selbst passiert ist
+$('draw').onclick=()=>{if(!S.zieht||!amZug())return;undo=[];const c=ziehSegment();if(c){(S.gezogen||=[]).push(c.id);say('zieht eine Karte.')}changed()};
+$('untap').onclick=()=>{snap();S.kampfbeginn=false;Z().field.forEach(c=>{delete c.kurz;c.float=c.neu=false;if(!c.lock)c.tapped=false});S.pool={};changed()};
+$('mana').onclick=manaMenu;
+$('tidy').onclick=()=>{snap();aufraeumen();changed()};
+$('shuffle').onclick=()=>{undo=[];shuffle();say('mischt.');changed()};
+$('grave').onclick=()=>showList('Friedhof',Z().grave,c=>menu(c,'grave'));
+$('cz').onclick=()=>showList('Kommandozone',Z().cz,c=>menu(c,'cz'));
+$('reset').onclick=()=>{if(!confirm('Dein Deck neu mischen und neu anfangen?'))return;undo=[];for(const it of tisch().stapel)if(it.von===S.pid)anfragen({a:'entfernen',id:it.id});newGame();say('fängt neu an.');changed()};
+$('leave').onclick=()=>{if(confirm('Raum wirklich verlassen? Dein Spielstand wird gelöscht.'))leave()};
+$('exile').onclick=()=>showList('Exil',Z().exile,c=>menu(c,'exile'));
+$('lib').onclick=libMenu;
+$('token').onclick=tokenMenu;
+$('log').onclick=()=>show(el('b',{textContent:'Protokoll, neuestes oben'}),...history.map(t=>el('div',{textContent:t})));
+$('undo').onclick=()=>{if(!undo.length)return;restore(undo.pop());
+  for(const it of tisch().stapel)if(it.von===S.pid&&it.art==='zauber'&&!Z().stapel.some(c=>c.id===it.card?.id))anfragen({a:'entfernen',id:it.id});say('macht den letzten Zug rückgängig.');changed()};
+$('create').onclick=()=>begin(true);
+$('join').onclick=()=>begin(false);
+$('file').onchange=async()=>{
+  let last='';
+  for(const f of $('file').files){$('msg').textContent='Lade '+f.name+' …';
+    try{last=await importDeck(f);$('msg').textContent=''}catch(e){$('msg').textContent=f.name+': '+e.message}}
+  deckList(last);$('file').value='';resumeButton();
+};
+function resumeButton(){
+  let old=null;try{old=JSON.parse(store.get(KEY))}catch{}
+  const b=$('resume');b.hidden=!old;if(!old)return;
+  b.textContent='Weiterspielen in Raum '+old.code;
+  b.onclick=()=>{if(!decks.has(old.deck))return $('msg').textContent='Die Deckdatei fehlt auf diesem Gerät. Bitte erneut hinzufügen.';S=old;Z().exile||=[];enter()};
+}
+(async()=>{
+  $('name').value=store.get('spieltisch-name')||'';
+  try{for(const rec of await idb('readonly',s=>s.getAll()))addDeck(rec)}catch{}
+  deckList(store.get('spieltisch-deck'));resumeButton();
+  navigator.storage?.persist?.().catch(()=>{});
+  window.READY=true;
+})();
+</script>
+<script src="kampf.js"></script>
+<script src="karten.js"></script>
+<script src="stapel.js"></script>
+<script src="wirkungen.js"></script>
+<script src="wirkungen2.js"></script>
+<script src="symbole.js"></script>
+<script src="zahlen.js"></script>
+<script src="hinweise.js"></script>
+<script src="fenster.js"></script>
+<script src="phasen.js"></script><script src="deutsch.js"></script><script src="schleife.js"></script><script src="handy.js"></script><script src="extras.js"></script><script src="design.js"></script>
+<script src="start.js"></script>
+<script src="sieg.js"></script>
+<script src="stand.js"></script>
+<script src="sortieren.js"></script>
+<script src="apple.js"></script>
+<script src="schrift.js"></script>
+<script src="matte.js"></script>
+<script src="menue.js"></script>
+<script src="ordnen.js"></script>
+<script src="handfeld.js"></script>
+<script src="ansicht.js"></script>
+<script src="experte.js"></script>
+<script src="voraus.js"></script>
+<script src="bot.js"></script>
+</body>
+</html>
