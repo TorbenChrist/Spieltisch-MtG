@@ -266,7 +266,7 @@ function move(c,to,top){
 }
 // Verdeckte Karten gehen ohne Deck, Nummer und Name raus
 const view=c=>{const v={id:c.id,x:c.x,y:c.y,tapped:!!c.tapped,lock:!!c.lock,marken:c.marken||0,...(c.sporen?{sporen:c.sporen}:{}),...(c.wahl?{wahl:c.wahl}:{}),...(c.an?{an:c.an}:{}),...(c.kurz?{kurz:c.kurz}:{})};
-  return c.down?{...v,down:true}:{...v,deck:c.deck,k:c.k,seite:c.seite||0,...(c.token?{name:c.name}:{}),...(c.kopie?{kopie:true}:{}),...(c.xx?{xx:c.xx}:{})}};
+  return c.down?{...v,down:true}:{...v,deck:c.deck,k:c.k,seite:c.seite||0,...(c.token?{name:c.name,token:true}:{}),...(c.kopie?{kopie:true}:{}),...(c.xx?{xx:c.xx}:{})}};
 const publicState=()=>{const z=Z();return{mana:window.manaStand?.(),pid:S.pid,seq:S.seq,life:S.life,start:!!S.start,bereit:!!S.bereit,raus:!!S.raus,gift:S.poison||0,hand:z.hand.length,lib:z.lib.length,kd:Object.values(S.cdmg||{}),
   field:z.field.map(view),grave:z.grave.map(view),exile:z.exile.map(view),cz:z.cz.map(c=>({...view(c),steuer:aufschlag(c)}))}};
 
@@ -393,7 +393,7 @@ function details(c){
 /* ---------- eingehende Daten prüfen ---------- */
 const str=(v,n=40)=>typeof v==='string'?v.slice(0,n):'';
 const num=(v,a,b)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):a;
-const cardIn=c=>({id:str(c&&c.id,12),deck:str(c&&c.deck,80),k:str(c&&c.k,8),x:num(c&&c.x,0,1),y:num(c&&c.y,0,1),tapped:!!(c&&c.tapped),lock:!!(c&&c.lock),seite:c&&c.seite?1:0,down:!!(c&&c.down),kopie:!!(c&&c.kopie),sporen:num(c&&c.sporen,0,999),xx:num(c&&c.xx,0,999),marken:Number.isFinite(c&&c.marken)?num(c.marken,-999,999):0,name:str(c&&c.name,40),...(c&&c.wahl?{wahl:str(c.wahl,30)}:{}),...(c&&c.an?{an:str(c.an,12)}:{}),...(c&&c.kurz?{kurz:{von:(Array.isArray(c.kurz.von)?c.kurz.von:[]).slice(0,6).map(v=>({deck:str(v&&v.deck,80),k:str(v&&v.k,8)})),p:num(c.kurz.p,-99,999),t:num(c.kurz.t,-99,999),kw:list(c.kurz.kw,k=>str(k,20),20)}}:{}),...(c&&c.steuer>0?{steuer:num(c.steuer,0,200)}:{})});
+const cardIn=c=>({id:str(c&&c.id,12),deck:str(c&&c.deck,80),k:str(c&&c.k,8),x:num(c&&c.x,0,1),y:num(c&&c.y,0,1),tapped:!!(c&&c.tapped),lock:!!(c&&c.lock),seite:c&&c.seite?1:0,down:!!(c&&c.down),kopie:!!(c&&c.kopie),...(c&&c.token?{token:true}:{}),sporen:num(c&&c.sporen,0,999),xx:num(c&&c.xx,0,999),marken:Number.isFinite(c&&c.marken)?num(c.marken,-999,999):0,name:str(c&&c.name,40),...(c&&c.wahl?{wahl:str(c.wahl,30)}:{}),...(c&&c.an?{an:str(c.an,12)}:{}),...(c&&c.kurz?{kurz:{von:(Array.isArray(c.kurz.von)?c.kurz.von:[]).slice(0,6).map(v=>({deck:str(v&&v.deck,80),k:str(v&&v.k,8)})),p:num(c.kurz.p,-99,999),t:num(c.kurz.t,-99,999),kw:list(c.kurz.kw,k=>str(k,20),20)}}:{}),...(c&&c.steuer>0?{steuer:num(c.steuer,0,200)}:{})});
 const list=(a,f,n=300)=>Array.isArray(a)?a.slice(0,n).map(f):[];
 const stateIn=s=>({mana:{n:num(s.mana&&s.mana.n,0,999),f:Object.fromEntries([...'WUBRGC'].map(x=>[x,num(s.mana&&s.mana.f&&s.mana.f[x],0,999)]))},pid:str(s.pid,12),seq:num(s.seq,0,1e12),life:num(s.life,-999,9999),start:!!s.start,bereit:!!s.bereit,raus:!!s.raus,gift:num(s.gift,0,999),hand:num(s.hand,0,999),lib:num(s.lib,0,999),
   kd:list(s.kd,x=>({name:str(x&&x.name,40),n:num(x&&x.n,0,9999)}),12),field:list(s.field,cardIn),grave:list(s.grave,cardIn),exile:list(s.exile,cardIn),cz:list(s.cz,cardIn)});
@@ -859,6 +859,7 @@ function resumeButton(){
 <script src="paket1.js"></script>
 <script src="qrcode.js"></script>
 <script src="paket2.js"></script>
+<script src="paket3.js"></script>
 <script src="experte.js"></script>
 <script src="voraus.js"></script>
 <script src="bot.js"></script>

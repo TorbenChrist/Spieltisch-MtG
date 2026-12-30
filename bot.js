@@ -3,6 +3,8 @@
 const lies=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const schreib=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const STUFEN={klug:'Standard',experte:'Experte'};
+const WESEN={'':'ausgeglichen',wild:'angriffslustig',vorsicht:'vorsichtig',rache:'rachsüchtig'};
+WESEN['']='';
 /* Kämpfe mit jemandem, der nicht mehr am Tisch sitzt, verfallen */
 const altZeigen=render;
 render=function(){
@@ -20,14 +22,14 @@ const liste=()=>{const l=lies('mtg-bots',{});return S&&l.code===S.code?l.bots:[]
 const merken=bots=>schreib('mtg-bots',{code:S.code,bots});
 function starten(b){
   if(fenster.has(b.name))return;
-  const f=el('iframe',{title:b.name,tabIndex:-1,src:location.pathname+'?'+new URLSearchParams({bot:b.name,stufe:b.stufe,code:S.code,deck:b.deck})});
+  const f=el('iframe',{title:b.name,tabIndex:-1,src:location.pathname+'?'+new URLSearchParams({bot:b.name,stufe:b.stufe,code:S.code,deck:b.deck,wesen:b.wesen||''})});
   f.setAttribute('aria-hidden','true');f.style.cssText='position:fixed;left:-10000px;top:0;width:1200px;height:800px;border:0;opacity:0;pointer-events:none';
   document.body.append(f);fenster.set(b.name,f);
 }
 function hinzu(deck,stufe){
   const bots=liste();if(players.length>=MAX||bots.length>=5)return;
   let n=1;while(bots.some(b=>b.name.startsWith(`🤖 Robo ${n} `))||players.some(p=>p.name.startsWith(`🤖 Robo ${n} `)))n++;
-  const b={name:`🤖 Robo ${n} (${STUFEN[stufe]})`,stufe,deck};
+  const wesen=localStorage.getItem('mtg-wesen')||'',b={name:`🤖 Robo ${n} (${STUFEN[stufe]}${WESEN[wesen]?', '+WESEN[wesen]:''})`,stufe,deck,wesen};
   merken([...bots,b]);starten(b);
 }
 function weg(name){
@@ -54,6 +56,7 @@ function roboterFenster(wahl){
   show(el('b',{textContent:'🤖 Roboter-Gegner'}),
     ...bots.map(b=>el('div',{className:'botzeile'},el('span',{textContent:`${b.name} · ${decks.get(b.deck)?.json.name||'Deck fehlt'}`}),el('button',{textContent:'Entfernen',onclick:()=>{weg(b.name);roboterFenster(deck.value)}}))),
     el('label',{},'Deck für den nächsten Roboter: ',deck),
+    el('select',{id:'botwesen',onchange:e=>localStorage.setItem('mtg-wesen',e.target.value)},...Object.entries(WESEN).map(([v,t])=>el('option',{value:v,textContent:'Art: '+(t||'ausgeglichen'),selected:(localStorage.getItem('mtg-wesen')||'')===v}))),
     el('div',{className:'botknoepfe'},dazu('klug','+ Standard'),dazu('experte','+ Experte')),
     el('div',{className:'klein',textContent:voll?'Der Raum ist voll.':'Ein Roboter braucht ein paar Sekunden, bis er am Tisch sitzt. Dieses Gerät muss das Spiel offen lassen.'}));
 }
@@ -76,7 +79,7 @@ leave=function(...a){if(S?.isHost){liste().forEach(b=>{try{fenster.get(b.name)?.
 function gehirn(){
   const voraus=BOT.stufe==='experte',klug=true,TAKT=window.parent.BOT_TAKT||(klug?900:1100);
   window.botAus=()=>{clearInterval(uhr);if(!S)return;tx(host,{t:'tschuess'});for(const k of Object.keys(localStorage))if(k.startsWith('bot:'+BOT.code+':'+BOT.name+':'))Storage.prototype.removeItem.call(localStorage,k.slice(('bot:'+BOT.code+':'+BOT.name+':').length));S=null};
-  let zug='',versucht=new Set(),angegriffen=false,warte=0,fensterAlt='',gleich=0,prioAlt='',dran=false;
+  let zug='',racheAn='',versucht=new Set(),angegriffen=false,warte=0,fensterAlt='',gleich=0,prioAlt='',dran=false;
   const zahl=a=>a[Math.random()*a.length|0];
   const txt=c=>{try{return data(c)?texte(c):''}catch(e){return''}};
   const typ=c=>data(c)?typeOf(c):'';
@@ -135,10 +138,12 @@ function gehirn(){
     for(const g of gegner){
       const r=VORAUS.angriff(a,{blocker:g.kreaturen.filter(x=>!x.c.tapped),leben:others[g.pid].life,meine,meinLeben:S.life,gegner});
       const nichts=VORAUS.bewerte([],{blocker:[],leben:others[g.pid].life,meine,meinLeben:S.life,gegner});
-      const s=r.s-nichts+Math.max(0,X.drohung(g.pid))/200;
+      const s=r.s-nichts+Math.max(0,X.drohung(g.pid))/200+(BOT.wesen==='rache'&&g.pid===racheAn?1000:0);
+      if(BOT.wesen==='vorsicht')r.wahl=r.wahl.slice(0,Math.ceil(a.length/2));
       if(r.wahl.length&&r.s>nichts&&(!best||s>best.s))best={s,ziel:g.pid,wahl:r.wahl.map(x=>x.c)};
     }
     const muss=darf.filter(c=>window.mussAngreifen?.(c));
+    if(!best&&BOT.wesen==='wild'&&a.length)best={ziel:gegner[0].pid,wahl:a.map(x=>x.c)};
     if(!best&&muss.length)best={ziel:gegner[0].pid,wahl:[]};
     if(!best)return false;
     muss.forEach(c=>{if(!best.wahl.includes(c))best.wahl.push(c)});
@@ -163,11 +168,13 @@ function gehirn(){
     else{
       const staerke=p=>blocker(p).reduce((s,w)=>s+w.p+w.t,0)+others[p.pid].life/2;
       ziel=X?[...ziele].sort((a,b)=>X.drohung(b.pid)-X.drohung(a.pid))[0]:klug?[...ziele].sort((a,b)=>staerke(a)-staerke(b))[0]:zahl(ziele);
+      if(BOT.wesen==='rache')ziel=ziele.find(p=>p.pid===racheAn)||ziel;
       const b=blocker(ziel);
       wahl=darf.filter(c=>{const w=kraft(c,S.pid),flieg=w.kw.has('Flying');
         const gegen=b.filter(x=>!flieg||x.kw.has('Flying')||x.kw.has('Reach'));
         const verliert=gegen.some(x=>x.p>=w.t&&(x.t>w.p||!klug));
-        return !verliert||darf.length>b.length*2+1});
+        return BOT.wesen==='wild'||!verliert||darf.length>b.length*2+1});
+      if(BOT.wesen==='vorsicht')wahl=wahl.slice(0,Math.ceil(darf.length/2));
       if(klug){ // Verteidiger zurückhalten, wenn man selbst knapp wird
         const drohung=Math.max(0,...ziele.map(p=>kreaturen(p.pid).reduce((s,c)=>s+kraft(c,p.pid).p,0)));
         if(drohung>=S.life)wahl=wahl.sort((a,b)=>kraft(b,S.pid).p-kraft(a,S.pid).p).slice(0,Math.ceil(wahl.length/2));
@@ -178,7 +185,7 @@ function gehirn(){
     angreifen(ziel.pid,wahl);return true;
   }
   function blocken(){
-    const v=S.verteidigung;v.block={};
+    const v=S.verteidigung;v.block={};racheAn=v.von||racheAn;
     if(voraus){blockenVoraus(v);return blockenFertig()}
     const frei=kreaturen(S.pid).filter(c=>!c.tapped).map(c=>({c,w:kraft(c,S.pid)})).sort((a,b)=>a.w.p+a.w.t-b.w.p-b.w.t);
     const angr=[...v.angreifer].sort((a,b)=>b.p-a.p);
