@@ -397,7 +397,7 @@ const cardIn=c=>({id:str(c&&c.id,12),deck:str(c&&c.deck,80),k:str(c&&c.k,8),x:nu
 const list=(a,f,n=300)=>Array.isArray(a)?a.slice(0,n).map(f):[];
 const stateIn=s=>({mana:{n:num(s.mana&&s.mana.n,0,999),f:Object.fromEntries([...'WUBRGC'].map(x=>[x,num(s.mana&&s.mana.f&&s.mana.f[x],0,999)]))},pid:str(s.pid,12),seq:num(s.seq,0,1e12),life:num(s.life,-999,9999),start:!!s.start,bereit:!!s.bereit,raus:!!s.raus,gift:num(s.gift,0,999),hand:num(s.hand,0,999),lib:num(s.lib,0,999),
   kd:list(s.kd,x=>({name:str(x&&x.name,40),n:num(x&&x.n,0,9999)}),12),field:list(s.field,cardIn),grave:list(s.grave,cardIn),exile:list(s.exile,cardIn),cz:list(s.cz,cardIn)});
-const playerIn=p=>({pid:str(p&&p.pid,12),name:str(p&&p.name,20)||'Spieler',online:!!(p&&p.online),deck:str(p&&p.deck,80),
+const playerIn=p=>({pid:str(p&&p.pid,12),name:str(p&&p.name,48)||'Spieler',online:!!(p&&p.online),deck:str(p&&p.deck,80),
   decks:list(p&&p.decks,d=>({id:str(d&&d.id,80),name:str(d&&d.name,60),version:str(d&&d.version,12)}),40)});
 
 /* ---------- Netz ---------- */
@@ -861,6 +861,7 @@ function resumeButton(){
 <script src="paket2.js"></script>
 <script src="paket3.js"></script>
 <script src="paket4.js"></script>
+<script src="optik.js"></script>
 <script src="experte.js"></script>
 <script src="voraus.js"></script>
 <script src="bot.js"></script>

@@ -47,22 +47,26 @@ function angriffZeigen(m){
 const altCommon=common;
 common=function(m){
   altCommon.apply(this,arguments);
-  if(m.t==='kampf'&&m.a==='angriff')try{angriffZeigen(m)}catch(e){merke(e)}
+  if(m.t==='kampf'&&m.a==='angriff')try{angriffZeigen(m);setTimeout(()=>pfeile(str(m.von,12),str(m.ziel,12),(m.angreifer||[]).map(x=>str(x.id,12))),50)}catch(e){merke(e)}
   if(m.t==='log')sammle(str(m.text,200));
 };
 const altSend=send;
 send=function(m){
-  if(m?.t==='kampf'&&m.a==='angriff'&&S?.pid)setTimeout(()=>pfeil(m.ziel),0);
+  if(m?.t==='kampf'&&m.a==='angriff'&&S?.pid&&m.von===S.pid){const ids=(m.angreifer||[]).map(x=>x.id);setTimeout(()=>pfeile(S.pid,m.ziel,ids),50)}
   return altSend.apply(this,arguments);
 };
-/* der Angreifer sieht einen Pfeil auf das Feld des Gegners */
-function pfeil(ziel){
-  const nach=document.querySelector(`#opps .seat[data-pid="${CSS.escape(ziel)}"]`)?.getBoundingClientRect(),vom=$('mine').getBoundingClientRect();
-  if(!nach)return;
-  const x1=vom.left+vom.width/2,y1=vom.top+40,x2=nach.left+nach.width/2,y2=nach.top+nach.height/2;
+/* ein Pfeil von jeder angreifenden Karte zum Verteidiger */
+const sitz=pid=>pid===S.pid?$('mine'):document.querySelector(`#opps .seat[data-pid="${CSS.escape(pid)}"]`);
+function pfeile(von,ziel,ids){
+  const vom=sitz(von),nach=sitz(ziel)?.getBoundingClientRect();
+  if(!vom||!nach||!ids.length)return;
+  const x2=nach.left+nach.width/2,y2=nach.top+nach.height/2;
+  const wege=ids.slice(0,20).map(id=>(vom.querySelector(`.card[data-id="${CSS.escape(id)}"]`)||vom).getBoundingClientRect()).map((r,i)=>{
+    const x1=r.left+r.width/2,y1=r.top+r.height/2,ex=x2+(i-(ids.length-1)/2)*14;
+    return`<path d="M${x1} ${y1} Q${x1} ${(y1+y2)/2} ${ex} ${y2}" fill="none" stroke="#ff453a" stroke-width="5" stroke-linecap="round" marker-end="url(#spitze)"/>`});
   const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.id='pfeil';
-  s.innerHTML=`<defs><marker id="spitze" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff453a"/></marker></defs><path d="M${x1} ${y1} Q${x1} ${(y1+y2)/2} ${x2} ${y2}" fill="none" stroke="#ff453a" stroke-width="9" stroke-linecap="round" marker-end="url(#spitze)"/>`;
-  $('pfeil')?.remove();document.body.append(s);setTimeout(()=>s.remove(),2500);
+  s.innerHTML=`<defs><marker id="spitze" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff453a"/></marker></defs>${wege.join('')}`;
+  $('pfeil')?.remove();document.body.append(s);setTimeout(()=>s.remove(),3000);
 }
 
 /* ---------- Rückblick ---------- */
@@ -106,7 +110,7 @@ document.head.append(el('style',{textContent:`
 #angriffschau{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:41;display:flex;align-items:center;gap:8px;background:#1c1c1ef2;border:2px solid #ff453a;border-radius:16px;padding:10px 16px;max-width:92vw;overflow:hidden}
 #angriffschau>span{font-size:40px;color:#ff453a}
 .asbild{width:54px;height:76px;flex:0 1 54px;border-radius:4px;background:#333 center/cover;font-size:9px}
-#pfeil{position:fixed;inset:0;width:100vw;height:100vh;z-index:40;pointer-events:none;opacity:.85}
+#pfeil{position:fixed;inset:0;width:100vw;height:100vh;z-index:8;pointer-events:none;opacity:.85}
 #rueckchip{position:fixed;left:8px;top:8px;z-index:41;border-radius:20px;background:#ffd60a;color:#111;font-weight:700}
 .rueck{max-height:56vh;overflow:auto;width:min(520px,86vw);text-align:left}.rueck div{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:14px}
 .rbild{width:30px;height:42px;flex:none;border-radius:3px;background:center/cover #ffffff14}`}));

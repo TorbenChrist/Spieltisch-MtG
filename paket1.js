@@ -100,7 +100,7 @@ body.handfrei.handruhe #hand,body.handfrei.handruhe #handecke{display:none!impor
 body.handfrei.handruhe #handgriff{cursor:pointer;outline:1px solid #ffd60a}
 body.handfrei.handruhe #handgriff::after{content:" · du bist nicht dran, antippen zum Zeigen"}
 #hand .card.spielbar{outline:3px solid #30d158;outline-offset:-1px;box-shadow:0 0 10px #30d158aa}
-#chat{position:fixed;right:8px;bottom:120px;z-index:46;width:min(320px,calc(100vw - 16px));height:min(380px,55vh);flex-direction:column;background:#1c1c1ef2;border:1px solid #ffffff33;border-radius:16px;padding:8px;gap:6px;box-shadow:0 12px 32px #000a}
+#chat{position:fixed;right:8px;top:8px;z-index:46;width:min(280px,calc(100vw - 16px));height:min(300px,45vh);flex-direction:column;background:#1c1c1e;border:1px solid #ffffff33;border-radius:16px;padding:8px;gap:6px;box-shadow:0 12px 32px #000a}
 .chatkopf,.chatunten{display:flex;justify-content:space-between;align-items:center;gap:6px}
 #chatliste{flex:1;overflow-y:auto;font-size:14px;line-height:1.35}#chatliste div{padding:2px 0;overflow-wrap:anywhere}#chatliste .ich b{color:#0a84ff}
 #chattext{flex:1;min-width:0;font-size:16px}

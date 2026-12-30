@@ -8,7 +8,8 @@ const GROSS=matchMedia('(min-width:700px) and (min-height:600px)');
 /* ---------- Ablagefelder ---------- */
 /* immer zwei mal zwei: oben Kommandozone und Bibliothek, darunter Friedhof und Exil */
 function masse(rail,seat,mana){
-  const H=seat.clientHeight-22-(mana?34:0),W=seat.clientWidth*.4,g=8;
+  const kopf=seat.id==='mine'?22:Math.max(22,seat.querySelector('.head')?.offsetHeight||0);
+  const H=seat.clientHeight-kopf-(mana?34:0),W=seat.clientWidth*.4,g=8;
   const h=Math.round(Math.max(48,Math.min(170,(H-g)/2,(W-g)/2*88/63)));
   rail.style.setProperty('--zh',h+'px');rail.style.setProperty('--zb',Math.round(h*63/88)+'px');
   seat.style.setProperty('--rb',2*Math.round(h*63/88)+g+22+'px');

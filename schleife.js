@@ -37,7 +37,7 @@ document.addEventListener('click',ev=>{
   const karte=ev.target.closest('#box .card');
   if(karte&&karte.onclick){const c=karteZu(karte.dataset.id);if(c)merken({t:'wahl',gruppe:gruppe(karte),...schluessel(c)});return}
   const k=ev.target.closest('button');
-  if(k&&!NIE.includes(k.id))merken({t:'knopf',wo:k.closest('#box,#stack,#zahlfeld,#bar,#myhead,.rail')?.id||'',kid:k.id,wort:k.textContent});
+  if(k&&!NIE.includes(k.id)&&!k.closest('.menue2'))merken({t:'knopf',wo:k.closest('#box,#stack,#zahlfeld,#bar,#myhead,.rail')?.id||'',kid:k.id,wort:k.textContent});
 },true);
 
 /* ---------- wiederholen ---------- */

@@ -6,7 +6,10 @@ const zuschauerName=p=>p.name.startsWith('👀');
 
 /* ---------- Gastgeber weg: ein Mitspieler übernimmt den Raum ---------- */
 const retter=el('button',{id:'retter'});retter.style.display='none';document.body.append(retter);
-let wegSeit=0,belegt=0,warBelegt=false;
+let wegSeit=0,belegt=0;
+/* jeder vergebliche Versuch zählt (das Nachsehen alle paar Sekunden hat die kurzen Wechsel nicht mitbekommen) */
+const altNet=net;
+net=function(t){if(String(t).startsWith('Raumcode noch belegt'))belegt++;else if(String(t).includes('Raum offen'))belegt=0;altNet(t)};
 function uebernehmen(){
   clearTimeout(retryTimer);
   const alt=players[0]?.pid,T=tisch();
@@ -17,13 +20,11 @@ function uebernehmen(){
   T.stapel=[];T.prio='';T.passt=0;
   save();startHost();say('hat den Raum übernommen.');retter.style.display='none';
 }
-function alsGast(){S.isHost=false;save();belegt=0;retter.style.display='none';startGuest()}
+function alsGast(){clearTimeout(retryTimer);S.isHost=false;save();belegt=0;retter.style.display='none';startGuest()}
 setInterval(()=>{
   if(!S||!S.code){retter.style.display='none';wegSeit=belegt=0;return}
   if(S.isHost){
-    wegSeit=0;const b=$('net').textContent.startsWith('Raumcode noch belegt');
-    if(b&&!warBelegt)belegt++;warBelegt=b;
-    if(connected&&$('net').textContent.includes('Raum offen'))belegt=0;
+    wegSeit=0;
     if(belegt>=3){retter.textContent='↩ Der Raum ist schon offen: als Mitspieler beitreten';retter.onclick=alsGast;retter.style.display=''}else retter.style.display='none';
     return;
   }
