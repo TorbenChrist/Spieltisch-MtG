@@ -55,3 +55,43 @@ render=function(...a){
   return r;
 };
 })();
+
+/* iPhone: wer am Zug ist, wird groß. Nur CSS; die Klasse „dran“ setzt das Spiel selbst. Deine Knöpfe und die Hand bleiben frei. */
+(()=>{
+if(window.BOT)return;
+const D='body:not(.gegnerzu):not(.gegnerklein) #game #opps:has(>.seat.dran:not(.big))';
+const klein=matchMedia('(max-width:600px),(max-height:500px)');
+document.head.append(el('style',{textContent:`
+@media (max-width:600px),(max-height:500px){
+  ${D}{display:flex!important;flex-wrap:wrap;align-content:flex-start;height:42%!important;max-height:42%!important;overflow:hidden}
+  ${D}>.seat.dran:not(.big){flex:1 1 100%;flex-direction:column;height:100%;min-height:0}
+  ${D}:has(>.seat:nth-child(2))>.seat.dran:not(.big){height:calc(100% - 66px)}
+  ${D}>.seat.dran:not(.big) .mat{display:flex;flex:1;min-height:0;width:auto}
+}
+@media (max-height:500px) and (min-width:601px){
+  ${D}{height:60dvh!important;max-height:60dvh!important}
+  body:not(.gegnerzu):not(.gegnerklein) #game:has(>#opps>.seat.dran:not(.big))>#mine .mat{display:none}
+  ${D}>.seat.dran:not(.big) .board{--h:56cqh!important}
+  body:not(.gegnerzu):not(.gegnerklein) #game:has(>#opps>.seat.dran){grid-template-rows:auto auto minmax(0,1fr) 17dvh!important}
+}
+.klappzug{display:none}
+@media (max-width:600px),(max-height:500px){
+  body:not(.gegnerklein) #game #opps .seat.dran:not(.big) .head button.klappzug{display:inline-block;margin-left:auto;min-height:32px;padding:2px 12px;font-size:13px}
+}`}));
+/* von Hand klein oder wieder groß; beim nächsten Zugwechsel gilt wieder groß */
+let zuletzt='';
+const altRender=render;
+render=function(...a){
+  const r=altRender.apply(this,a);
+  try{
+    const wer=S&&S.code?tisch().aktiv||'':'';
+    if(wer!==zuletzt){zuletzt=wer;document.body.classList.remove('gegnerzu')}
+    const kopf=klein.matches&&document.querySelector('#opps .seat.dran:not(.big) .head');
+    if(kopf&&!kopf.querySelector('.klappzug')){
+      const b=el('button',{className:'klappzug',onclick:ev=>{ev.stopPropagation();document.body.classList.toggle('gegnerzu');render()}});
+      b.textContent=document.body.classList.contains('gegnerzu')?'▼ groß':'▲ klein';kopf.append(b);
+    }
+  }catch(e){console.warn('gegnerdran',e)}
+  return r;
+};
+})();
