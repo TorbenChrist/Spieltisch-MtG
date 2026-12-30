@@ -51,7 +51,7 @@ function weg(name){
 function roboterFenster(wahl){
   if(!S?.isHost)return show(el('div',{textContent:'Roboter kann nur hinzufügen, wer den Raum eröffnet hat.'}));
   const bots=liste(),voll=players.length>=MAX||bots.length>=5;
-  const deck=el('select',{id:'botdeck'},...[...decks.values()].map(d=>el('option',{value:d.id,textContent:d.json.name})));deck.value=wahl&&decks.has(wahl)?wahl:S.deck;
+  const deck=el('select',{id:'botdeck'},...[...decks.values()].filter(d=>!window.passtFormat||passtFormat(d)).map(d=>el('option',{value:d.id,textContent:d.json.name})));deck.value=wahl&&decks.has(wahl)?wahl:S.deck;
   const dazu=(stufe,text)=>el('button',{id:'bot-'+stufe,className:'main',disabled:voll,textContent:text,onclick:()=>{hinzu(deck.value,stufe);roboterFenster(deck.value)}});
   show(el('b',{textContent:'🤖 Roboter-Gegner'}),
     ...bots.map(b=>el('div',{className:'botzeile'},el('span',{textContent:`${b.name} · ${decks.get(b.deck)?.json.name||'Deck fehlt'}`}),el('button',{textContent:'Entfernen',onclick:()=>{weg(b.name);roboterFenster(deck.value)}}))),
@@ -259,6 +259,7 @@ function gehirn(){
     const frage=document.querySelector('#frage');
     if(frage&&frage.style.display!=='none'){const b=[...frage.querySelectorAll('button')].find(b=>/Ja|Erlauben|Zustimmen|OK/i.test(b.textContent));b?.click()}
     const offen=getComputedStyle($('modal')).display!=='none';
+    if(S.tauschen)return render();
     if(S.start){
       if(offen)return fensterAntworten();
       if(!S.bereit&&Z().hand.length){const l=Z().hand.filter(land).length;(X?!X.behalten():(S.mulls||0)<2&&(l<2||l>5))?startMulligan():handHalten()}

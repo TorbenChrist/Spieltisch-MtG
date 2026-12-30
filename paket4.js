@@ -83,7 +83,7 @@ async function deckCheck(){
   const d=decks.get($('deck').value);
   if(!d)return alert('Bitte zuerst eine Deckdatei hinzufügen und auswählen.');
   const q=await programmtext(),alle=[];
-  for(const v of d.byK.values())for(let i=0;i<(v.n||1);i++)alle.push(v);
+  for(const v of d.json.karten)for(let i=0;i<(v.n||1);i++)alle.push(v);
   const land=v=>/\bLand\b/.test((v.info?.type_line||'').split(' // ')[0]);
   const laender=alle.filter(land).length,rest=alle.filter(v=>!land(v));
   const kurve=Array(8).fill(0);rest.forEach(v=>kurve[Math.min(7,Math.round(v.info?.cmc||0))]++);

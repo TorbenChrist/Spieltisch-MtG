@@ -247,7 +247,7 @@ const ZONES=['lib','hand','field','grave','exile','cz','stapel'];
 const save=()=>store.set(KEY,JSON.stringify(S));
 function newGame(){
   const d=decks.get(S.deck),all=[];
-  for(const k of window.deckKarten?deckKarten(d):d.json.karten)for(let i=0;i<k.n;i++)all.push({id:uid(),deck:d.id,k:k.k,cmd:d.json.commander.includes(k.k)});
+  for(const k of d.json.karten)for(let i=0;i<k.n;i++)all.push({id:uid(),deck:d.id,k:k.k,cmd:d.json.commander.includes(k.k)});
   S.zones[S.pid]={lib:all.filter(c=>!c.cmd),cz:all.filter(c=>c.cmd),hand:[],field:[],grave:[],exile:[],stapel:[]};
   S.pool={};S.casts={};S.cdmg={};S.angriff=S.verteidigung=null;S.wirkungen={};S.halten=false;S.land=false;S.zieht=false;
   S.mulls=0;S.life=d.json.commander.length?40:20;shuffle();draw(7);
@@ -265,7 +265,7 @@ function move(c,to,top){
   top?z[to].unshift(c):z[to].push(c);
 }
 // Verdeckte Karten gehen ohne Deck, Nummer und Name raus
-const view=c=>{const v={id:c.id,x:c.x,y:c.y,tapped:!!c.tapped,lock:!!c.lock,marken:c.marken||0,...(c.sporen?{sporen:c.sporen}:{}),...(c.wahl?{wahl:c.wahl}:{}),...(c.an?{an:c.an}:{}),...(c.kurz?{kurz:c.kurz}:{})};
+const view=c=>{const v={id:c.id,x:c.x,y:c.y,tapped:!!c.tapped,lock:!!c.lock,marken:c.marken||0,...(c.sporen?{sporen:c.sporen}:{}),...(c.wahl?{wahl:c.wahl}:{}),...(c.an?{an:c.an}:{}),...(c.kurz?{kurz:c.kurz}:{}),...(c.zeuge?{zeuge:true}:{})};
   return c.down?{...v,down:true}:{...v,deck:c.deck,k:c.k,seite:c.seite||0,...(c.token?{name:c.name,token:true}:{}),...(c.kopie?{kopie:true}:{}),...(c.xx?{xx:c.xx}:{})}};
 const publicState=()=>{const z=Z();return{mana:window.manaStand?.(),pid:S.pid,seq:S.seq,life:S.life,start:!!S.start,bereit:!!S.bereit,raus:!!S.raus,gift:S.poison||0,hand:z.hand.length,lib:z.lib.length,kd:Object.values(S.cdmg||{}),
   field:z.field.map(view),grave:z.grave.map(view),exile:z.exile.map(view),cz:z.cz.map(c=>({...view(c),steuer:aufschlag(c)}))}};
@@ -393,17 +393,17 @@ function details(c){
 /* ---------- eingehende Daten prüfen ---------- */
 const str=(v,n=40)=>typeof v==='string'?v.slice(0,n):'';
 const num=(v,a,b)=>Number.isFinite(v)?Math.max(a,Math.min(b,v)):a;
-const cardIn=c=>({id:str(c&&c.id,12),deck:str(c&&c.deck,80),k:str(c&&c.k,8),x:num(c&&c.x,0,1),y:num(c&&c.y,0,1),tapped:!!(c&&c.tapped),lock:!!(c&&c.lock),seite:c&&c.seite?1:0,down:!!(c&&c.down),kopie:!!(c&&c.kopie),...(c&&c.token?{token:true}:{}),sporen:num(c&&c.sporen,0,999),xx:num(c&&c.xx,0,999),marken:Number.isFinite(c&&c.marken)?num(c.marken,-999,999):0,name:str(c&&c.name,40),...(c&&c.wahl?{wahl:str(c.wahl,30)}:{}),...(c&&c.an?{an:str(c.an,12)}:{}),...(c&&c.kurz?{kurz:{von:(Array.isArray(c.kurz.von)?c.kurz.von:[]).slice(0,6).map(v=>({deck:str(v&&v.deck,80),k:str(v&&v.k,8)})),p:num(c.kurz.p,-99,999),t:num(c.kurz.t,-99,999),kw:list(c.kurz.kw,k=>str(k,20),20)}}:{}),...(c&&c.steuer>0?{steuer:num(c.steuer,0,200)}:{})});
+const cardIn=c=>({id:str(c&&c.id,12),deck:str(c&&c.deck,80),k:str(c&&c.k,8),x:num(c&&c.x,0,1),y:num(c&&c.y,0,1),tapped:!!(c&&c.tapped),lock:!!(c&&c.lock),seite:c&&c.seite?1:0,down:!!(c&&c.down),kopie:!!(c&&c.kopie),...(c&&c.zeuge?{zeuge:true}:{}),...(c&&c.token?{token:true}:{}),sporen:num(c&&c.sporen,0,999),xx:num(c&&c.xx,0,999),marken:Number.isFinite(c&&c.marken)?num(c.marken,-999,999):0,name:str(c&&c.name,40),...(c&&c.wahl?{wahl:str(c.wahl,30)}:{}),...(c&&c.an?{an:str(c.an,12)}:{}),...(c&&c.kurz?{kurz:{von:(Array.isArray(c.kurz.von)?c.kurz.von:[]).slice(0,6).map(v=>({deck:str(v&&v.deck,80),k:str(v&&v.k,8)})),p:num(c.kurz.p,-99,999),t:num(c.kurz.t,-99,999),kw:list(c.kurz.kw,k=>str(k,20),20)}}:{}),...(c&&c.steuer>0?{steuer:num(c.steuer,0,200)}:{})});
 const list=(a,f,n=300)=>Array.isArray(a)?a.slice(0,n).map(f):[];
 const stateIn=s=>({mana:{n:num(s.mana&&s.mana.n,0,999),f:Object.fromEntries([...'WUBRGC'].map(x=>[x,num(s.mana&&s.mana.f&&s.mana.f[x],0,999)]))},pid:str(s.pid,12),seq:num(s.seq,0,1e12),life:num(s.life,-999,9999),start:!!s.start,bereit:!!s.bereit,raus:!!s.raus,gift:num(s.gift,0,999),hand:num(s.hand,0,999),lib:num(s.lib,0,999),
   kd:list(s.kd,x=>({name:str(x&&x.name,40),n:num(x&&x.n,0,9999)}),12),field:list(s.field,cardIn),grave:list(s.grave,cardIn),exile:list(s.exile,cardIn),cz:list(s.cz,cardIn)});
 const playerIn=p=>({pid:str(p&&p.pid,12),name:str(p&&p.name,48)||'Spieler',online:!!(p&&p.online),deck:str(p&&p.deck,80),
-  decks:list(p&&p.decks,d=>({id:str(d&&d.id,80),name:str(d&&d.name,60),version:str(d&&d.version,12)}),40)});
+  decks:list(p&&p.decks,d=>({id:str(d&&d.id,80),name:str(d&&d.name,60),version:str(d&&d.version,12),modus:str(d&&d.modus,10)}),40)});
 
 /* ---------- Netz ---------- */
 let peer=null, host=null, conns=new Map(), players=[], others={}, lastRecv=0, gen=0, retryTimer=0, connected=false;
 const peerOpts=()=>window.PEER_OPTS||(ICE?{config:{iceServers:ICE}}:{});
-const me=()=>({pid:S.pid,name:S.name,online:true,deck:S.deck,decks:[...decks.values()].map(d=>({id:d.id,name:d.json.name,version:d.json.version}))});
+const me=()=>({pid:S.pid,name:S.name,online:true,deck:S.deck,decks:[...decks.values()].map(d=>({id:d.id,name:d.json.name,version:d.json.version,modus:d.json.modus||''}))});
 function tx(conn,msg){if(conn&&conn.open){if(window.SPY)window.SPY.push(JSON.stringify(msg));conn.send(msg)}}
 function send(msg,except){if(S.isHost){for(const [pid,c] of conns)if(pid!==except)tx(c.conn,msg)}else tx(host,msg)}
 function net(text){$('net').textContent=text}
@@ -860,8 +860,10 @@ function resumeButton(){
 <script src="qrcode.js"></script>
 <script src="paket2.js"></script>
 <script src="paket3.js"></script>
-<script src="paket4.js"></script><script src="sideboard.js"></script>
+<script src="paket4.js"></script>
 <script src="optik.js"></script>
+<script src="standard.js"></script>
+<script src="format.js"></script>
 <script src="experte.js"></script>
 <script src="voraus.js"></script>
 <script src="bot.js"></script>

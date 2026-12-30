@@ -22,8 +22,8 @@ function pruefen(){
     say('ist wieder im Spiel.');publish();
   }
 }
-function neueRunde(){
-  undo=[];weggeklickt=false;gemeldet='';newGame();
+function neueRunde(neu){
+  undo=[];weggeklickt=false;gemeldet='';window.naechstesSpiel?.(neu);newGame();
   if(S.isHost){const T=tisch();T.stapel=[];T.passt=0;T.prio='';T.aktiv=S.pid;verteilen()}
   changed();
 }
@@ -34,9 +34,15 @@ function sieger(){
   const w=uebrig[0],ich=w.pid===S.pid,text=ich?'Du hast gewonnen!':`${w.name} hat gewonnen!`;
   if(gemeldet!==w.pid){
     gemeldet=w.pid;note('🏆 '+(ich?S.name:w.name)+' hat gewonnen!');close();
+    const match=window.matchModus?.();if(match)punktZaehlen(w.pid);
+    const fertig=match&&matchFertig();
+    const start=neu=>{const m={t:'extra',a:'neurunde',von:S.pid,neu};send(m);neueRunde(neu)};
     feld.replaceChildren(el('h1',{textContent:'🏆 '+text}),
-      S.isHost?el('button',{id:'neuerunde',className:'main',textContent:'Neue Runde',onclick:()=>{const m={t:'extra',a:'neurunde',von:S.pid};send(m);neueRunde()}})
-        :el('div',{textContent:'Wer den Raum eröffnet hat, kann eine neue Runde starten.'}),
+      ...(match?[el('h2',{id:'punkte',textContent:(fertig?'Match entschieden: ':'Stand: ')+punktStand()})]:[]),
+      ...(!S.isHost?[el('div',{textContent:'Wer den Raum eröffnet hat, startet das nächste Spiel.'})]
+        :!match?[el('button',{id:'neuerunde',className:'main',textContent:'Neue Runde',onclick:()=>start(true)})]
+        :[...(fertig?[]:[el('button',{id:'neuerunde',className:'main',textContent:'Nächstes Spiel (mit Sideboard)',onclick:()=>start(false)})]),
+          el('button',{id:'neuesmatch',className:fertig?'main':'',textContent:'Neues Match (Originaldecks)',onclick:()=>start(true)})]),
       el('button',{textContent:'Spielfeld ansehen',onclick:()=>{weggeklickt=true;feld.style.display='none'}}));
   }
   feld.style.display=weggeklickt?'none':'flex';
@@ -44,10 +50,10 @@ function sieger(){
 const altExtra=window.onExtra;
 window.onExtra=m=>{
   if(m.a!=='neurunde')return altExtra?.(m);
-  if(!S.isHost&&str(m.von,12)===players[0]?.pid)neueRunde();
+  if(!S.isHost&&str(m.von,12)===players[0]?.pid)neueRunde(!!m.neu);
 };
 const altNeu=newGame;
-newGame=function(){altNeu();S.raus='';S.deckleer=false;S.rausKarten=[]};
+newGame=function(){altNeu();S.gezaehlt=false;S.raus='';S.deckleer=false;S.rausKarten=[]};
 const altRender=render;
 render=function(){
   pruefen();altRender();sieger();

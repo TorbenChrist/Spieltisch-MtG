@@ -6,7 +6,7 @@ const FARBE={White:'W',Blue:'U',Black:'B',Red:'R',Green:'G'};
 
 /* ---------- Werte einer Kreatur samt Boni der Karten auf dem Feld ---------- */
 const felder=()=>[{pid:S.pid,f:Z().field},...Object.values(others).map(s=>({pid:s.pid,f:s.field}))];
-const texte=c=>c.down||c.wahl==='__wald'?'':c.kopie?(decks.get(c.deck)?.byK.get(c.k)?.info?.oracle_text||''):(face(c)?.oracle_text||data(c)?.oracle_text||'');
+const texte=c=>c.down||c.zeuge||c.wahl==='__wald'?'':c.kopie?(decks.get(c.deck)?.byK.get(c.k)?.info?.oracle_text||''):(face(c)?.oracle_text||data(c)?.oracle_text||'');
 function typZeile(c){return c.down?'Creature':typeOf(c)||(c.token?'Token Creature':'')}
 /* Purphoros ist erst ab Hingabe 5 eine Kreatur; eine angelegte Echsenklinge ist keine */
 function istKreatur(c){
@@ -191,7 +191,7 @@ function angreifen(ziel,karten){
   karten.forEach(c=>delete c.nachgekommen);const erklaert=[...karten];
   const {alle,ohneSteine}=angriffsAusloeser(karten);karten=alle;karten.forEach(c=>{if(!erklaert.includes(c))c.nachgekommen=true});
   const angreifer=karten.map(c=>{const w=werte(c,S.pid,karten);
-    return{...view(c),p:w.p,t:w.t,kw:[...w.kw],farben:w.farben,typen:w.typen,schutz:w.schutz,stich:!!w.stich,ohneSteine,minP:window.minBlocker?.()||0,dolmen:!!window.dolmen?.(),berg:w.typen.includes('Goblin')&&felder().some(x=>x.f.some(q=>q!==c&&/Other Goblins get .* have mountainwalk/.test(texte(q)))),cmd:!!c.cmd,regel:schadenRegel(S.pid)}});
+    return{...view(c),kp:c.kurz?.p||0,kt:c.kurz?.t||0,mk:c.marken||0,p:w.p,t:w.t,kw:[...w.kw],farben:w.farben,typen:w.typen,schutz:w.schutz,stich:!!w.stich,ohneSteine,minP:window.minBlocker?.()||0,dolmen:!!window.dolmen?.(),berg:w.typen.includes('Goblin')&&felder().some(x=>x.f.some(q=>q!==c&&/Other Goblins get .* have mountainwalk/.test(texte(q)))),cmd:!!c.cmd,regel:schadenRegel(S.pid)}});
   karten.forEach((c,i)=>{if(!angreifer[i].kw.includes('Vigilance')){c.tapped=true;c.float=false}});
   undo.push(stand);
   S.angriff={id:uid(),ziel};undo=[];
@@ -204,12 +204,13 @@ function abwehr(){
   const v=S.verteidigung;if(!v)return;
   const meine=Z().field.filter(c=>istKreatur(c)&&!c.tapped);
   v.block||={};v.plus||={};
-  const stand=()=>v.angreifer.map(a=>({...a,kw:new Set(a.kw),p:a.p+(v.plus[a.id]?.p||0),t:a.t+(v.plus[a.id]?.t||0),name:karteName(a),
-    blocker:meine.filter(c=>v.block[c.id]===a.id).map(c=>{const w=werte(c,S.pid);return{id:c.id,p:w.p+(v.plus[c.id]?.p||0),t:w.t+(v.plus[c.id]?.t||0),kw:new Set(w.kw),farben:w.farben,typen:w.typen,schutz:w.schutz,stich:w.stich,token:!!c.token,artefakt:/Artifact/.test(typeOf(c)),regel:schadenRegel(S.pid)}})}));
+  const jetzt=a=>others[v.von]?.field.find(x=>x.id===a.id);
+  const stand=()=>v.angreifer.filter(a=>!others[v.von]||jetzt(a)).map(a=>{const o=jetzt(a),dm=o?(o.marken||0)-(a.mk||0):0;return{...a,kw:new Set([...a.kw,...(o?.kurz?.kw||[])]),p:a.p+dm+(o?(o.kurz?.p||0)-(a.kp||0):0)+(v.plus[a.id]?.p||0),t:a.t+dm+(o?(o.kurz?.t||0)-(a.kt||0):0)+(v.plus[a.id]?.t||0),name:karteName(a),
+    blocker:meine.filter(c=>v.block[c.id]===a.id).map(c=>{const w=werte(c,S.pid);return{id:c.id,p:w.p+(v.plus[c.id]?.p||0),t:w.t+(v.plus[c.id]?.t||0),kw:new Set(w.kw),farben:w.farben,typen:w.typen,schutz:w.schutz,stich:w.stich,token:!!c.token,artefakt:/Artifact/.test(typeOf(c)),regel:schadenRegel(S.pid)}})}});
   const aendern=(id,k,d)=>{v.plus[id]||={p:0,t:0};v.plus[id][k]+=d;save();abwehr()};
   const regler=(id,x)=>el('div',{className:'werte'},...['p','t'].map(k=>el('span',{},knopf('−',()=>aendern(id,k,-1)),el('b',{textContent:x[k]}),knopf('+',()=>aendern(id,k,1)))));
   const an=stand(),fehler=an.map(blockFehler).find(x=>x),r=rechne(an);
-  const reihen=an.map((a,nr)=>el('div',{className:'kampfreihe'},el('div',{className:'pick'},bildOhneWert({...v.angreifer[nr],tapped:false,marken:0}),el('b',{textContent:`${nr+1}. ${a.name}`}),regler(a.id,a),el('small',{textContent:kwText(a.kw)})),
+  const reihen=an.map((a,nr)=>el('div',{className:'kampfreihe'},el('div',{className:'pick'},bildOhneWert({...a,tapped:false,marken:0,kurz:null}),el('b',{textContent:`${nr+1}. ${a.name}`}),regler(a.id,a),el('small',{textContent:kwText(a.kw)})),
     el('div',{className:'grid'},...(a.blocker.length?a.blocker.map(b=>{const c=meine.find(x=>x.id===b.id);
       return el('div',{className:'pick'},bildOhneWert({...c,marken:0}),el('small',{textContent:'blockt '+(nr+1)}),regler(b.id,b),knopf('Zurück',()=>{delete v.block[b.id];save();abwehr()}))}):[el('i',{textContent:'nicht geblockt'})]))));
   const frei=meine.filter(c=>!v.block[c.id]).map(c=>{const w=werte(c,S.pid);
@@ -249,7 +250,7 @@ window.onKampf=m=>{
   if(!S||str(m.ziel,12)!==S.pid)return;
   const id=str(m.id,12),von=str(m.von,12);
   if(m.a==='angriff'){
-    S.verteidigung={id,von,angreifer:list(m.angreifer,a=>({...cardIn(a),p:num(a&&a.p,-99,9999),t:num(a&&a.t,-99,9999),kw:list(a&&a.kw,k=>str(k,20),20),
+    S.verteidigung={id,von,angreifer:list(m.angreifer,a=>({...cardIn(a),p:num(a&&a.p,-99,9999),kp:num(a&&a.kp,-999,9999),kt:num(a&&a.kt,-999,9999),mk:num(a&&a.mk,-999,9999),t:num(a&&a.t,-99,9999),kw:list(a&&a.kw,k=>str(k,20),20),
       farben:list(a&&a.farben,k=>str(k,1),5),cmd:!!(a&&a.cmd),typen:list(a&&a.typen,k=>str(k,30),10),schutz:list(a&&a.schutz,k=>str(k,1),5),stich:!!(a&&a.stich),minP:num(a&&a.minP,0,999),dolmen:!!(a&&a.dolmen),ohneSteine:!!(a&&a.ohneSteine),berg:!!(a&&a.berg),regel:{plusRot:num(a&&a.regel&&a.regel.plusRot,0,9),mal:num(a&&a.regel&&a.regel.mal,1,9)}}),60)};
     save();render();abwehr();
   }

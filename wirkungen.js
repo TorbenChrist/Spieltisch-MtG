@@ -1,6 +1,6 @@
 'use strict';
 /* Was die einzelnen Karten tun (Krenko-Deck). Zuordnung über den englischen Kartennamen. */
-const en=c=>c&&!c.down?(decks.get(c.deck)?.byK.get(c.k)?.info?.name||(c.token?String(c.name||'').replace(/\s*\d+\/\d+/,''):'')):'';
+const en=c=>c&&!c.down&&!c.zeuge?(decks.get(c.deck)?.byK.get(c.k)?.info?.name||(c.token?String(c.name||'').replace(/\s*\d+\/\d+/,''):'')):'';
 const habe=n=>meine().filter(c=>en(c)===n);
 const istGoblin=c=>istKreatur(c)&&grundwerte(c).typen.includes('Goblin');
 const gegnerListe=()=>players.filter(p=>p.pid!==S.pid&&!window.istRaus?.(p.pid));
