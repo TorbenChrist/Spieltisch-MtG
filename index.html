@@ -620,6 +620,7 @@ const kmdText=l=>el('span',{className:'kmd',textContent:l.map(x=>`⚔ ${x.name} 
 function matte(deck){
   const d=decks.get(deck);if(!d)return'';
   const f=new Set(d.json.commander.flatMap(k=>d.byK.get(k)?.info?.color_identity||[]));
+  if(!f.size&&d.json.farbe)return{'Weiß':'W','Blau':'U','Schwarz':'B','Rot':'R','Grün':'G','Farblos':'C'}[d.json.farbe]||'';
   return f.size>1?'M':[...f][0]||'';
 }
 function warnings(){
@@ -682,16 +683,18 @@ function drag(e,c,from){
     geisterWeg();
     const sx=ev.clientX,sy=ev.clientY,ox=c.x,oy=c.y,board=$('myboard').getBoundingClientRect(),r=e.getBoundingClientRect();
     let moved=false,done=false,ghost=null,sentAt=0;
+    const tisch3=window.tischRechner?.(),wo=(x,y)=>tisch3?tisch3(x,y):{x:x-board.left,y:y-board.top,W:board.width,H:board.height};
     try{e.setPointerCapture(ev.pointerId)}catch{}
     const timer=setTimeout(()=>{if(!moved){stop();menu(c,from)}},500);
     const stop=()=>{done=true;clearTimeout(timer);removeEventListener('pointermove',zieh);removeEventListener('pointerup',los);removeEventListener('pointercancel',ab);if(ghost)ghost.remove()};
-    const h=()=>Math.min($('myboard').clientHeight*.4,190), fit=v=>Math.max(0,Math.min(1,v));
+    const hoehe=from==='field'&&e.offsetHeight||Math.min($('myboard').clientHeight*.4,190),h=()=>hoehe, fit=v=>Math.max(0,Math.min(1,v));
     const zieh=m=>{if(m.pointerId!==ev.pointerId)return;
       if(done||(!moved&&Math.hypot(m.clientX-sx,m.clientY-sy)<9))return;
       if(!moved&&from==='field')snap();
       moved=true;clearTimeout(timer);$('preview').style.display='none';
       if(from==='field'){
-        c.x=fit(ox+(m.clientX-sx)/(board.width-h()));c.y=fit(oy+(m.clientY-sy)/(board.height-h()));
+        const a=wo(sx,sy),b=wo(m.clientX,m.clientY);
+        c.x=fit(ox+(b.x-a.x)/(b.W-h()));c.y=fit(oy+(b.y-a.y)/(b.H-h()));
         e.style.setProperty('--x',c.x);e.style.setProperty('--y',c.y);
         for(const a of $('myboard').querySelectorAll(`.card[data-an="${CSS.escape(c.id)}"]`)){a.style.setProperty('--x',c.x);a.style.setProperty('--y',c.y)}
         if(Date.now()-sentAt>66){sentAt=Date.now();send({t:'zug',id:c.id,x:c.x,y:c.y})}
@@ -704,7 +707,7 @@ function drag(e,c,from){
       stop();
       if(!moved){if(from==='field'&&window.zahlTipp?.(c))return;if(from==='field'&&!c.an){snap();tap(c);changed()}else menu(c,from);return}
       if(from==='field'){const f=Z().field;f.splice(f.indexOf(c),1);f.push(c);changed()}
-      else if(m.clientX>=board.left&&m.clientX<=board.right&&m.clientY>=board.top&&m.clientY<=board.bottom){
+      else if((p=>p.x>=0&&p.x<=p.W&&p.y>=0&&p.y<=p.H)(wo(m.clientX,m.clientY))){
         play(c,from)}
     };
     const ab=m=>{if(m.pointerId!==ev.pointerId)return;stop();if(from==='field'){if(moved)undo.pop();c.x=ox;c.y=oy;render()}};
@@ -863,7 +866,7 @@ function resumeButton(){
 <script src="paket4.js"></script>
 <script src="optik.js"></script>
 <script src="standard.js"></script>
-<script src="format.js"></script>
+<script src="format.js"></script><script src="tisch3d.js"></script>
 <script src="experte.js"></script>
 <script src="voraus.js"></script>
 <script src="bot.js"></script>
