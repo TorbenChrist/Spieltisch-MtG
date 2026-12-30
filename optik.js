@@ -11,6 +11,10 @@ const schreib=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 function platz(){
   const brett=$('myboard'),hand=$('hand');if(!brett)return;
   let weg=0;
+  /* ruht die lose Hand, liegt nur ihre Leiste unten am Rand des eigenen Feldes, nicht mitten darauf */
+  const griff=$('handgriff');
+  if(griff&&document.body.classList.contains('handfrei')&&document.body.classList.contains('handruhe'))
+    griff.style.top=($('mine').getBoundingClientRect().bottom-griff.offsetHeight-4)+'px';
   if(document.body.classList.contains('handfrei')&&!document.body.classList.contains('handruhe')&&hand.offsetHeight){
     const griff=$('handgriff').getBoundingClientRect(),h=hand.getBoundingClientRect(),m=brett.parentNode.getBoundingClientRect();
     // nur wenn die Hand unten im Feld liegt; wer sie weiter nach oben schiebt, will sie dort haben
@@ -32,7 +36,7 @@ function passend(){
     const max=mine?'min(44cqh,210px)':b.closest('.seat.big')?'min(40cqh,260px)':'min(47cqh,210px)';
     const eng=Math.max(64,Math.floor(W/(.72*(n-1)*1.04+1)));
     b.style.setProperty('--h',`min(${max},${eng}px)`);
-    if(!mine&&!b.querySelector('.angelegt'))verteilenReihen(b,W);
+    if((!mine||W<700)&&!b.querySelector('.angelegt'))verteilenReihen(b,W);
   }
 }
 
@@ -163,6 +167,7 @@ body.ruhe *,body.ruhe *::before,body.ruhe *::after{animation:none!important;tran
 .held i:last-child{transform:translateX(62px) rotate(12deg);background:linear-gradient(225deg,#2a2560,#171334)}
 .held i:nth-child(2){z-index:1}
 #lobby :is(h1,h2){text-align:center}
+body.handfrei.handruhe #handgriff button{display:none!important}
 .lobbyextra button{font-size:13px;min-height:40px;flex:1 1 30%!important;width:auto!important;margin:0!important}
 @media (max-height:700px){.held{height:130px}.held i{width:82px;height:114px}}`}));
 })();
