@@ -54,7 +54,7 @@ function roboterFenster(wahl){
   show(el('b',{textContent:'🤖 Roboter-Gegner'}),
     ...bots.map(b=>el('div',{className:'botzeile'},el('span',{textContent:`${b.name} · ${decks.get(b.deck)?.json.name||'Deck fehlt'}`}),el('button',{textContent:'Entfernen',onclick:()=>{weg(b.name);roboterFenster(deck.value)}}))),
     el('label',{},'Deck für den nächsten Roboter: ',deck),
-    el('div',{className:'botknoepfe'},dazu('klug','+ Standard'),dazu('experte','+ Experte'),dazu('experte','+ Experte')),
+    el('div',{className:'botknoepfe'},dazu('klug','+ Standard'),dazu('experte','+ Experte')),
     el('div',{className:'klein',textContent:voll?'Der Raum ist voll.':'Ein Roboter braucht ein paar Sekunden, bis er am Tisch sitzt. Dieses Gerät muss das Spiel offen lassen.'}));
 }
 document.head.append(el('style',{textContent:`.botzeile{display:flex;gap:10px;align-items:center;justify-content:space-between}.botknoepfe{display:flex;gap:8px}.botknoepfe button{flex:1;min-height:44px}
