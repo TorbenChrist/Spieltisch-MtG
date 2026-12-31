@@ -24,7 +24,7 @@ function pruefen(){
 }
 function neueRunde(neu){
   undo=[];weggeklickt=false;gemeldet='';window.naechstesSpiel?.(neu);newGame();
-  if(S.isHost){const T=tisch();T.stapel=[];T.passt=0;T.prio='';T.aktiv=S.pid;verteilen()}
+  if(S.isHost){const T=tisch();T.stapel=[];T.passt=0;T.prio='';T.aktiv=S.zuschauer?'':S.pid;verteilen()}
   changed();
 }
 function sieger(){

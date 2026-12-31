@@ -15,6 +15,8 @@ render=function(){
 };
 if(window.BOT){direktLeitung();return gehirn()}
 window.deckHolen=()=>[...decks.values()];
+window.arenaBots=l=>l.forEach(([deck,stufe])=>hinzu(deck,stufe));
+window.arenaSoll=()=>S?.zuschauer?liste().length:0;
 
 /* ---------- Leitung zum Gastgeber ohne Netz ----------
    Der Roboter läuft auf demselben Gerät. Über WebRTC findet sich ein Gerät im Mobilfunk oft selbst nicht,
@@ -96,7 +98,7 @@ leave=function(...a){if(S?.isHost){liste().forEach(b=>{try{fenster.get(b.name)?.
 /* ---------- im Roboter-Fenster: entscheiden und handeln ---------- */
 function gehirn(){
   const voraus=BOT.stufe==='experte',klug=true,TAKT=window.parent.BOT_TAKT||(klug?900:1100);
-  window.botAus=()=>{clearInterval(uhr);if(!S)return;tx(host,{t:'tschuess'});for(const k of Object.keys(localStorage))if(k.startsWith('bot:'+BOT.code+':'+BOT.name+':'))Storage.prototype.removeItem.call(localStorage,k.slice(('bot:'+BOT.code+':'+BOT.name+':').length));S=null};
+  window.botAus=()=>{clearTimeout(uhr);if(!S)return;tx(host,{t:'tschuess'});for(const k of Object.keys(localStorage))if(k.startsWith('bot:'+BOT.code+':'+BOT.name+':'))Storage.prototype.removeItem.call(localStorage,k.slice(('bot:'+BOT.code+':'+BOT.name+':').length));S=null};
   let zug='',racheAn='',versucht=new Set(),angegriffen=false,warte=0,fensterAlt='',gleich=0,prioAlt='',dran=false;
   const zahl=a=>a[Math.random()*a.length|0];
   const txt=c=>{try{return data(c)?texte(c):''}catch(e){return''}};
@@ -280,6 +282,7 @@ function gehirn(){
     if(S.tauschen)return render();
     if(S.start){
       if(offen)return fensterAntworten();
+      const soll=window.parent.arenaSoll?.()||0;if(players.filter(p=>!p.name.startsWith('👀')).length<soll)return;
       if(!S.bereit&&Z().hand.length){const l=Z().hand.filter(land).length;(X?!X.behalten():(S.mulls||0)<2&&(l<2||l>5))?startMulligan():handHalten()}
       return;
     }
@@ -307,7 +310,7 @@ function gehirn(){
     for(const rec of window.parent.deckHolen())if(!decks.has(rec.id))addDeck({id:rec.id,json:rec.json,blobs:rec.blobs});
     deckList(BOT.deck);$('name').value=BOT.name;$('code').value=BOT.code;
     begin(false);
-    uhr=setInterval(()=>{try{tick()}catch(e){console.error('Roboter',e);(window.parent.BOT_FEHLER||=[]).push(BOT.name+': '+e.message);try{close()}catch(x){}}},TAKT);
+    const lauf=()=>{uhr=setTimeout(()=>{if(!S)return;try{if(!window.parent.BOT_PAUSE)tick()}catch(e){console.error('Roboter',e);(window.parent.BOT_FEHLER||=[]).push(BOT.name+': '+e.message);try{close()}catch(x){}}lauf()},window.parent.BOT_TAKT||TAKT)};lauf();
   })();
 }
 })();

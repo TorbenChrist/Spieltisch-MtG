@@ -3,7 +3,7 @@
 (()=>{
 const w20=()=>{const a=new Uint32Array(1);do crypto.getRandomValues(a);while(a[0]>=4294967280);return a[0]%20+1};
 function wuerfle(){
-  const wer=[S.pid,...players.filter(p=>p.online&&p.pid!==S.pid&&!p.name.startsWith('👀')).map(p=>p.pid)];
+  const wer=[...(S.zuschauer?[]:[S.pid]),...players.filter(p=>p.online&&p.pid!==S.pid&&!p.name.startsWith('👀')).map(p=>p.pid)];
   if(wer.length<2)return;
   const runden=[];let offen=wer;
   while(offen.length>1){
@@ -14,6 +14,7 @@ function wuerfle(){
   const x={t:'extra',von:S.pid,a:'anfang',runden,sieger:offen[0]};send(x);window.onExtra(x);
   render();
 }
+window.wuerfle=wuerfle;
 const altLos=losgehts;
 losgehts=function(...a){
   const r=altLos.apply(this,a);

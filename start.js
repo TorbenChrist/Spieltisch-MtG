@@ -1,7 +1,7 @@
 'use strict';
 /* Startrunde: Starthand ziehen, Mulligan oder behalten. Gespielt wird erst, wenn alle behalten haben. */
 const startFeld=el('div',{id:'start'});document.body.append(startFeld);
-const mitspieler=()=>players.filter(p=>p.online&&p.pid!==S.pid);
+const mitspieler=()=>players.filter(p=>p.online&&p.pid!==S.pid&&!p.name.startsWith('👀'));
 const istBereit=p=>!!others[p.pid]&&(others[p.pid].bereit||!others[p.pid].start);
 let startStand='';
 

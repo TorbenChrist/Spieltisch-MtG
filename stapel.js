@@ -1,7 +1,7 @@
 'use strict';
 /* Stapel und Priorität. Der Raum (Host) führt den Stapel, jedes Gerät führt nur die eigenen Karten aus. */
 const tisch=()=>S.tisch||(S.tisch={stapel:[],prio:'',passt:0,aktiv:''});
-const da=()=>players.filter(p=>p.online&&!window.istRaus?.(p.pid));
+const da=()=>players.filter(p=>p.online&&!p.name.startsWith('👀')&&!window.istRaus?.(p.pid));
 const mehrere=()=>da().length>1;
 const amZug=()=>!mehrere()||!tisch().aktiv||tisch().aktiv===S.pid;
 const itemIn=x=>({gegen:x&&x.gegen?{id:str(x.gegen.id,12),von:str(x.gegen.von,12),card:x.gegen.card?cardIn(x.gegen.card):null}:null,id:str(x&&x.id,12),von:str(x&&x.von,12),name:str(x&&x.name,60),art:['zauber','faehigkeit','zugende'].includes(x&&x.art)?x.art:'faehigkeit',
@@ -10,7 +10,7 @@ const itemIn=x=>({gegen:x&&x.gegen?{id:str(x.gegen.id,12),von:str(x.gegen.von,12
 /* ---------- Raum ---------- */
 function nach(pid){
   const alle=players,i=alle.findIndex(p=>p.pid===pid);
-  for(let n=1;n<=alle.length;n++){const p=alle[(i+n)%alle.length];if(p.online&&!window.istRaus?.(p.pid))return p.pid}
+  for(let n=1;n<=alle.length;n++){const p=alle[(i+n)%alle.length];if(p.online&&!p.name.startsWith('👀')&&!window.istRaus?.(p.pid))return p.pid}
   return S.pid;
 }
 function rundruf(m){send(m);stapelEmpfang(m)}
@@ -30,7 +30,7 @@ function aufloesen(){
 }
 function weiter(){const T=tisch();if(T.passt>=da().length)aufloesen();else T.prio=nach(T.prio)}
 window.stapelHost=(m,pid)=>{
-  const T=tisch();if(!T.aktiv||!players.some(p=>p.pid===T.aktiv))T.aktiv=S.pid;
+  const T=tisch();if(!T.aktiv||!players.some(p=>p.pid===T.aktiv))T.aktiv=da()[0]?.pid||S.pid;
   if(m.a==='wirken'){const it=itemIn(m.item);if(!it.id||T.stapel.length>60)return;it.von=pid;T.stapel.push(it);T.prio=pid;T.passt=0}
   else if(m.a==='passen'){if(T.prio!==pid||T.stapel.at(-1)?.id!==str(m.top,12))return;T.passt++;weiter()}
   else if(m.a==='entfernen'){const it=T.stapel.find(x=>x.id===str(m.id,12));if(!it||it.von!==pid)return;neutralisieren(it.id);T.passt=0;T.prio=T.stapel.length?T.aktiv:''}
@@ -39,7 +39,7 @@ window.stapelHost=(m,pid)=>{
   else return;
   verteilen();
 };
-window.tischAn=conn=>{const T=tisch();if(!T.aktiv)T.aktiv=S.pid;tx(conn,{t:'tisch',T,neu:true});rundruf({t:'tisch',T})};
+window.tischAn=conn=>{const T=tisch();if(!T.aktiv)T.aktiv=da()[0]?.pid||S.pid;tx(conn,{t:'tisch',T,neu:true});rundruf({t:'tisch',T})};
 // wer nicht da ist, passt
 setInterval(()=>{if(!S||!S.isHost||!S.code)return;const T=tisch();if(T.stapel.length&&!da().some(p=>p.pid===T.prio)){weiter();verteilen()}},1500);
 
