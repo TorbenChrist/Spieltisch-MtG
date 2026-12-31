@@ -16,6 +16,8 @@ function waehlen(){
   const format=wahl(arten.map(a=>[a,a==='standard'?'Standard':'Commander']),arten.includes($('format')?.value)?$('format').value:arten[0]);
   const anzahl=wahl([['2','2 Roboter'],['3','3 Roboter'],['4','4 Roboter'],['5','5 Roboter'],['0','Keine – meine Freunde spielen']],'2');
   const stufe=wahl([['experte','Experte'],['klug','Standard']],'experte');
+  const serie=wahl([['0','Ein Spiel zum Zusehen'],['10','10 Spiele – Decks vergleichen'],['20','20 Spiele – Decks vergleichen'],['50','50 Spiele – Decks vergleichen']],'0');
+  serie.id='arenaserie';
   const zeilen=el('div',{className:'arenadecks'});
   const fuellen=()=>{
     const passend=[...decks.values()].filter(d=>modus(d)===format.value),n=+anzahl.value;
@@ -29,8 +31,9 @@ function waehlen(){
   const los=el('button',{id:'arena-los',className:'main',textContent:'👀 Raum eröffnen und zusehen',onclick:()=>{
     const d=[...zeilen.querySelectorAll('select')].map(s=>s.value);
     close();eroeffnen(format.value,+anzahl.value?d.map(x=>[x,stufe.value]):[],d[0]);
+    if(+serie.value&&+anzahl.value)window.serieStart?.(+serie.value,+anzahl.value);
   }});
-  show(el('b',{textContent:'👀 Als Zuschauer eröffnen'}),el('label',{},'Format: ',format),el('label',{},'Mitspieler: ',anzahl),zeilen,el('label',{},'Stärke: ',stufe),los);
+  show(el('b',{textContent:'👀 Als Zuschauer eröffnen'}),el('label',{},'Format: ',format),el('label',{},'Mitspieler: ',anzahl),zeilen,el('label',{},'Stärke: ',stufe),el('label',{},'Art: ',serie),los);
 }
 function eroeffnen(format,bots,deck){
   if($('format')){$('format').value=format;$('format').onchange?.()}
@@ -51,7 +54,7 @@ let seit=0;
 setInterval(()=>{
   if(!ich()){seit=0;return}
   const leute=players.filter(p=>p.online&&!gast(p)),soll=Math.max(2,window.arenaSoll?.()||0);
-  const bereit=!S.gewuerfelt&&leute.length>=soll&&leute.every(p=>{const o=others[p.pid];return o&&o.bereit&&!o.raus});
+  const bereit=!S.gewuerfelt&&leute.length>=soll&&leute.every(p=>{const o=others[p.pid];return o&&(o.bereit||(!o.start&&o.hand>0))&&!o.raus}); // ab der zweiten Runde gibt es keinen Starthand-Bildschirm
   if(!bereit){seit=0;return}
   seit||=Date.now();if(Date.now()-seit<1500)return;
   seit=0;S.gewuerfelt=true;window.wuerfle?.();save();
