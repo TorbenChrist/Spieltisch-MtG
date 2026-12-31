@@ -3,7 +3,9 @@
 const S_=d=>`<path d="${d}" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,F=d=>`<path d="${d}" fill="#fff"/>`;
 const Z_={
   'Flying':['#2f7fd6',F('M2 15C6 6 14 4 22 4c-2 3-4 4-7 4 2 1 3 1 5 1-2 3-5 4-8 4 1 1 2 1 4 1-3 4-8 5-14 1z')],
-  'Trample':['#2e7d32',S_('M12 3v12M6 10l6 6 6-6M4 21h16')],
+  'Trample':['#2e7d32',F('M12 9.500c3.600 0 6.200 3 6.200 5.600 0 2-1.700 2.700-3.200 2.300-1.100-.3-1.900-.6-3-.6s-1.900.3-3 .6c-1.500.4-3.200-.3-3.200-2.300 0-2.600 2.600-5.600 6.200-5.600z')
+    +'<g fill="#fff"><ellipse cx="4.6" cy="9.6" rx="2.1" ry="2.8" transform="rotate(-28 4.6 9.6)"/><ellipse cx="9" cy="5" rx="2.2" ry="3" transform="rotate(-8 9 5)"/><ellipse cx="15" cy="5" rx="2.2" ry="3" transform="rotate(8 15 5)"/><ellipse cx="19.4" cy="9.6" rx="2.1" ry="2.8" transform="rotate(28 19.4 9.6)"/></g>'
+    +S_('M3 21.500l4-2 2.500 2.500 3-3 2.500 3 2.500-2.500 3.500 2').replace('2.4','1.6')], // Stampfspur mit Bodenrissen
   'Haste':['#d9661a',F('M14 2 4 14h6l-2 8 12-13h-7z')],
   'Deathtouch':['#3b2b45',F('M12 2a9 8 0 0 0-9 8c0 3 2 5 4 6v4h10v-4c2-1 4-3 4-6a9 8 0 0 0-9-8z')+'<circle cx="8.5" cy="11" r="2.3" fill="#3b2b45"/><circle cx="15.5" cy="11" r="2.3" fill="#3b2b45"/>'],
   'Lifelink':['#c2185b',F('M12 21C4 15 2 11 3 7.500C5 3 10 3 12 7c2-4 7-4 9 .5 1 3.500-1 7.500-9 13.500z')],
@@ -18,7 +20,7 @@ const Z_={
   'Intimidate':['#263238',F('M3 6c6-3 12-3 18 0 0 8-4 14-9 15C7 20 3 14 3 6z')+S_('').replace('#fff','#263238')+'<path d="M6.500 10l4 1.500M17.500 10l-4 1.500" stroke="#263238" stroke-width="2.6" stroke-linecap="round"/>'],
   'Protection':['#37474f',S_('M12 2 4 5v7c0 5 4 8 8 10 4-2 8-5 8-10V5zM12 8v8M8 12h8')],
   'Defender':['#795548',S_('M3 6h18v12H3zM3 12h18M9 6v6M15 12v6')],
-  'Forestwalk':['#1b5e20',F('M12 2 5 12h4l-5 7h7v3h2v-3h7l-5-7h4z')],
+  'Forestwalk':['#1b5e20','<g fill="#fff"><circle cx="12" cy="7" r="4.7"/><circle cx="7.3" cy="9.8" r="3.9"/><circle cx="16.7" cy="9.8" r="3.9"/><circle cx="9.3" cy="13" r="3.4"/><circle cx="14.7" cy="13" r="3.4"/><path d="M10.6 12h2.8c-.3 4 .2 7 2.6 9.5H8c2.400-2.500 2.900-5.500 2.600-9.500z"/></g>'],
 };
 window.faehigkeitsZeichen=(e,kw)=>{
   e.querySelector(':scope>.faehig')?.remove();
