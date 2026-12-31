@@ -2,7 +2,7 @@
 (()=>{
 const lies=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const schreib=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const STUFEN={klug:'Standard',experte:'Experte'};
+const STUFEN={klug:'Normal',experte:'Experte'};
 const WESEN={'':'ausgeglichen',wild:'angriffslustig',vorsicht:'vorsichtig',rache:'rachsüchtig'};
 WESEN['']='';
 /* Kämpfe mit jemandem, der nicht mehr am Tisch sitzt, verfallen */
@@ -15,6 +15,7 @@ render=function(){
 };
 if(window.BOT){direktLeitung();return gehirn()}
 window.deckHolen=()=>[...decks.values()];
+window.botListe=()=>liste();window.botWeg=n=>weg(n);
 window.arenaBots=l=>l.forEach(([deck,stufe])=>hinzu(deck,stufe));
 window.arenaSoll=()=>S?.zuschauer?liste().length:0;
 
@@ -77,7 +78,7 @@ function roboterFenster(wahl){
     ...bots.map(b=>el('div',{className:'botzeile'},el('span',{textContent:`${b.name} · ${decks.get(b.deck)?.json.name||'Deck fehlt'}`}),el('button',{textContent:'Entfernen',onclick:()=>{weg(b.name);roboterFenster(deck.value)}}))),
     el('label',{},'Deck für den nächsten Roboter: ',deck),
     el('select',{id:'botwesen',onchange:e=>localStorage.setItem('mtg-wesen',e.target.value)},...Object.entries(WESEN).map(([v,t])=>el('option',{value:v,textContent:'Art: '+(t||'ausgeglichen'),selected:(localStorage.getItem('mtg-wesen')||'')===v}))),
-    el('div',{className:'botknoepfe'},dazu('klug','+ Standard'),dazu('experte','+ Experte')),
+    el('div',{className:'botknoepfe'},dazu('klug','+ Normal'),dazu('experte','+ Experte')),
     el('div',{className:'klein',textContent:voll?'Der Raum ist voll.':'Ein Roboter braucht ein paar Sekunden, bis er am Tisch sitzt. Dieses Gerät muss das Spiel offen lassen.'}));
 }
 document.head.append(el('style',{textContent:`.botzeile{display:flex;gap:10px;align-items:center;justify-content:space-between}.botknoepfe{display:flex;gap:8px}.botknoepfe button{flex:1;min-height:44px}
@@ -150,21 +151,134 @@ function gehirn(){
     versucht.add(c.id);play(c,von);return true;
   }
   const sim=(c,pid)=>{const w=kraft(c,pid),t=txt(c);return{id:c.id,c,p:w.p,t:w.t,kw:w.kw,wert:w.p+w.t+w.kw.size+X.wichtig(c)/12,nichtBlockbar:/can't be blocked(?! by)/i.test(t)}};
+  /* Commander: angegriffen wird vor allem, wer am Tisch gerade am stärksten ist. Liegen die Vorderen nah
+     beieinander, trifft es das Deck, das diesem Roboter am ehesten gefährlich wird. */
+  const amTisch=()=>window.deckModus?.(decks.get(S.deck))!=='standard'&&feinde().length>1;
+  function macht(p){
+    const o=others[p.pid];let w=(o.hand||0)*.7+(o.life||0)/10;
+    for(const c of o.field||[]){
+      if(c.down){w+=1.5;continue}
+      if(istKreatur(c)){const k=kraft(c,p.pid);w+=Math.max(0,k.p)+Math.max(0,k.t)*.3+(k.kw.has('Flying')||k.kw.has('Trample')||k.kw.has('Double strike')?1.5:0)}
+      else if(land(c))w+=.8;
+      else w+=1+wert(c)*.7;
+    }
+    return w;
+  }
+  function gefaehrlich(p){
+    const karten=d=>(decks.get(d)?.json.karten||[]).map(x=>[decks.get(d).byK.get(x.k)?.info||{},x.n]);
+    const flug=i=>/\b(Flying|Reach)\b/.test((i.keywords||[]).join(' '));
+    const meine=karten(S.deck),luft=meine.filter(([i])=>flug(i)).reduce((s,[,n])=>s+n,0);
+    let w=p.pid===racheAn?6:0; // hat diesen Roboter zuletzt angegriffen
+    for(const [i,n] of karten(p.deck)){
+      const t=i.oracle_text||i.card_faces?.map(f=>f.oracle_text).join(' ')||'';
+      if(/(destroy|exile) all [^.]*creatures|damage to each creature/i.test(t))w+=3*n;
+      else if(/(destroy|exile) target [^.]*(creature|permanent)|damage to (any target|target creature)/i.test(t))w+=n;
+      if(/counter target/i.test(t))w+=n;
+      if(luft<8&&/\bFlying\b/.test((i.keywords||[]).join(' ')))w+=.6*n;
+    }
+    return w;
+  }
+  /* ---------- Politik: reden, Waffenstillstände anbieten und einhalten ---------- */
+  const pakte=new Map(),angeboten=new Map();let absprache='',meineRunde=0,geredet=0,letzteAntwort=0;
+  const runde=()=>tisch().zug||1;
+  const dauer=()=>runde()+feinde().length+1;
+  const schont=pid=>amTisch()&&((pakte.get(pid)||0)>runde()||angeboten.get(pid)===meineRunde);
+  const nameVonPid=pid=>(players.find(p=>p.pid===pid)?.name||'jemand').replace(/ \((Normal|Experte)[^)]*\)/,'');
+  const sag=text=>{const x={t:'extra',von:S.pid,a:'chat',text};send(x)};
+  const deal=(art,an)=>send({t:'extra',von:S.pid,a:'deal',art,an,bis:dauer()});
+  const stark=()=>feinde().map(p=>({p,m:macht(p)})).sort((a,b)=>b.m-a.m);
+  function annehmen(von){
+    if(!amTisch())return[false,'Kein Deal. Gleich sind wir nur noch zu zweit.'];
+    if((pakte.get(von)||0)>runde())return[true,'Unsere Abmachung steht noch.'];
+    const l=stark(),x=l.find(x=>x.p.pid===von);if(!x)return[false,'Nein.'];
+    const knapp=S.life<=12,dritter=l.find(y=>y.p.pid!==von);
+    if(l[0]===x&&x.m>(dritter?.m||0)+Math.max(3,x.m*.15)&&!knapp)return[false,zahl(['Nein. Du bist gerade die größte Gefahr am Tisch.','Mit dem Stärksten paktiere ich nicht.','Netter Versuch. Du liegst vorn.'])];
+    if(p_rache(von))return[false,'Erst angreifen und dann verhandeln? Nein.'];
+    pakte.set(von,dauer());
+    return[true,zahl(['Abgemacht: eine Runde keine Angriffe zwischen uns.','Einverstanden. Eine Runde Ruhe.'])+(dritter?` ${nameVonPid(l.find(y=>y.p.pid!==von).p.pid)} ist mir wichtiger.`:'')];
+  }
+  let gebrochen='';
+  const p_rache=pid=>pid===gebrochen||(BOT.wesen==='rache'&&pid===racheAn);
+  function antworte(von){
+    setTimeout(()=>{if(!S?.code||S.life<=0||S.raus)return;const [ja,text]=annehmen(von);
+      sag(`${nameVonPid(von)}: ${text}`);deal(ja?'ja':'nein',von);if(ja)angeboten.delete(von)},1200+Math.random()*1500);
+  }
+  function politik(){
+    meineRunde++;
+    if(!amTisch()||meineRunde<2||meineRunde-geredet<3||Math.random()<.3)return; // nicht dauernd reden
+    const l=stark();if(l.length<2)return;
+    const chef=l[0],partner=l.slice(1).find(x=>(pakte.get(x.p.pid)||0)<=runde()&&x.p.pid!==gebrochen);
+    const klar=chef.m>l[1].m+Math.max(3,chef.m*.15);
+    if(partner&&(klar||S.life<=15)){
+      geredet=meineRunde;angeboten.set(partner.p.pid,meineRunde);
+      sag(`${nameVonPid(partner.p.pid)}, Waffenstillstand für eine Runde? ${klar?nameVonPid(chef.p.pid)+' wird zu stark.':'Ich brauche kurz Luft.'}`);
+      deal('angebot',partner.p.pid);
+    }else if(klar&&Math.random()<.6){
+      geredet=meineRunde;
+      sag(zahl([`Schaut euch mal das Brett von ${nameVonPid(chef.p.pid)} an. Wir sollten da draufgehen.`,`${nameVonPid(chef.p.pid)} liegt vorn. Wer greift mit mir an?`,`Wenn wir ${nameVonPid(chef.p.pid)} jetzt lassen, ist es vorbei.`]));
+    }
+  }
+  /* Was am Tisch gesagt und angeboten wird */
+  const altPolitik=window.onExtra;
+  window.onExtra=function(m){
+    const von=str(m.von,12);
+    if(m.a==='deal'){
+      if(!S||str(m.an,12)!==S.pid)return;
+      if(m.art==='angebot'){letzteAntwort=Date.now();antworte(von)}
+      else if(m.art==='ja'&&angeboten.has(von)){pakte.set(von,dauer());angeboten.delete(von)}
+      return;
+    }
+    if(m.a==='chat'&&S&&von!==S.pid){
+      const t=str(m.text,200).toLowerCase(),ich=(S.name.match(/robo \d+/i)?.[0]||S.name).toLowerCase();
+      const roboter=/^🤖/.test(players.find(p=>p.pid===von)?.name||'');
+      if(!roboter&&Date.now()-letzteAntwort>4000){
+        if(t.includes(ich)&&/deal|waffenstillstand|frieden|pakt|nicht an/.test(t)){letzteAntwort=Date.now();antworte(von)}
+        else if(/greif|angriff|alle auf|auf ihn|auf sie/.test(t)&&amTisch()){
+          const wen=feinde().find(p=>p.pid!==von&&t.includes(nameVonPid(p.pid).replace('🤖 ','').toLowerCase()));
+          if(wen){letzteAntwort=Date.now();const vorn=stark().slice(0,2).some(x=>x.p===wen)&&!schont(wen.pid);
+            if(vorn)absprache=wen.pid;
+            setTimeout(()=>sag(vorn?`Bin dabei, ${nameVonPid(wen.pid)} hat es verdient.`:`Nein, ${nameVonPid(wen.pid)} ist gerade nicht mein Problem.`),900+Math.random()*2000)}
+        }
+      }
+      return;
+    }
+    return altPolitik?.apply(this,arguments);
+  };
+  /* Wer die Abmachung bricht, merkt sich der Roboter */
+  setInterval(()=>{const v=S?.verteidigung;if(v?.von&&(pakte.get(v.von)||0)>runde()){pakte.delete(v.von);gebrochen=v.von;sag(`${nameVonPid(v.von)}, das war gegen die Abmachung!`)}},600);
+
+  /* Gegner in der Reihenfolge, in der dieser Roboter sie angreifen will */
+  function zielfolge(){
+    let l=feinde().map(p=>({p,m:macht(p)})).sort((a,b)=>b.m-a.m);
+    const frei=l.filter(x=>!schont(x.p.pid));if(frei.length)l=frei;
+    const nah=l.filter(x=>l[0].m-x.m<=Math.max(3,l[0].m*.15));
+    // jemand aus der Runde hat zum gemeinsamen Angriff aufgerufen
+    if(absprache&&nah.length<2){const x=l.find(x=>x.p.pid===absprache);if(x)return [x.p,...l.filter(y=>y!==x).map(y=>y.p)]}
+    if(nah.length>1)nah.forEach(x=>x.g=gefaehrlich(x.p)),nah.sort((a,b)=>b.g-a.g||b.m-a.m);
+    return [...nah,...l.slice(nah.length)].map(x=>x.p);
+  }
   function angriffVoraus(darf){
     const meine=kreaturen(S.pid).map(c=>sim(c,S.pid));
-    const gegner=feinde().map(p=>({pid:p.pid,kreaturen:kreaturen(p.pid).map(c=>sim(c,p.pid))}));
+    const offen=feinde().filter(p=>!schont(p.pid));
+    const gegner=(offen.length?offen:feinde()).map(p=>({pid:p.pid,kreaturen:kreaturen(p.pid).map(c=>sim(c,p.pid))}));
     const a=meine.filter(x=>darf.includes(x.c));
-    let best=null;
+    let best=null;const plaene=new Map();
     for(const g of gegner){
       const r=VORAUS.angriff(a,{blocker:g.kreaturen.filter(x=>!x.c.tapped),leben:others[g.pid].life,meine,meinLeben:S.life,gegner});
       const nichts=VORAUS.bewerte([],{blocker:[],leben:others[g.pid].life,meine,meinLeben:S.life,gegner});
       const s=r.s-nichts+Math.max(0,X.drohung(g.pid))/200+(BOT.wesen==='rache'&&g.pid===racheAn?1000:0);
       if(BOT.wesen==='vorsicht')r.wahl=r.wahl.slice(0,Math.ceil(a.length/2));
-      if(r.wahl.length&&r.s>nichts&&(!best||s>best.s))best={s,ziel:g.pid,wahl:r.wahl.map(x=>x.c)};
+      if(r.wahl.length&&r.s>nichts){const plan={s,ziel:g.pid,wahl:r.wahl.map(x=>x.c)};plaene.set(g.pid,plan);if(!best||s>best.s)best=plan}
+    }
+    if(amTisch()){
+      const tod=p=>{const b=kreaturen(p.pid).filter(c=>!c.tapped).length;return darf.map(c=>kraft(c,S.pid).p).sort((x,y)=>y-x).slice(b).reduce((s,v)=>s+v,0)>=others[p.pid].life};
+      const folge=zielfolge(),erst=folge.find(p=>plaene.has(p.pid)&&tod(p))||(BOT.wesen==='rache'&&folge.find(p=>p.pid===racheAn&&plaene.has(p.pid)))||folge.find(p=>plaene.has(p.pid));
+      if(erst)best=plaene.get(erst.pid);
     }
     const muss=darf.filter(c=>window.mussAngreifen?.(c));
-    if(!best&&BOT.wesen==='wild'&&a.length)best={ziel:gegner[0].pid,wahl:a.map(x=>x.c)};
-    if(!best&&muss.length)best={ziel:gegner[0].pid,wahl:[]};
+    const haupt=amTisch()?zielfolge()[0].pid:gegner[0].pid;
+    if(!best&&BOT.wesen==='wild'&&a.length)best={ziel:haupt,wahl:a.map(x=>x.c)};
+    if(!best&&muss.length)best={ziel:haupt,wahl:[]};
     if(!best)return false;
     muss.forEach(c=>{if(!best.wahl.includes(c))best.wahl.push(c)});
     angreifen(best.ziel,best.wahl);return true;
@@ -176,7 +290,7 @@ function gehirn(){
     for(const [x,bl] of plan)for(const b of bl)v.block[b.id]=x.id;
   }
   function angriff(){
-    angegriffen=true;
+    angegriffen=true;politik();
     const darf=kreaturen(S.pid).filter(c=>{const w=kraft(c,S.pid);return !c.tapped&&!w.kw.has('Defender')&&(!c.neu||w.kw.has('Haste'))&&w.p>0});
     const ziele=feinde();if(!darf.length||!ziele.length)return false;
     if(voraus)return angriffVoraus(darf);
@@ -188,12 +302,14 @@ function gehirn(){
     else{
       const staerke=p=>blocker(p).reduce((s,w)=>s+w.p+w.t,0)+others[p.pid].life/2;
       ziel=X?[...ziele].sort((a,b)=>X.drohung(b.pid)-X.drohung(a.pid))[0]:klug?[...ziele].sort((a,b)=>staerke(a)-staerke(b))[0]:zahl(ziele);
-      if(BOT.wesen==='rache')ziel=ziele.find(p=>p.pid===racheAn)||ziel;
-      const b=blocker(ziel);
-      wahl=darf.filter(c=>{const w=kraft(c,S.pid),flieg=w.kw.has('Flying');
+      const lohnt=z=>{const b=blocker(z);return darf.filter(c=>{const w=kraft(c,S.pid),flieg=w.kw.has('Flying');
         const gegen=b.filter(x=>!flieg||x.kw.has('Flying')||x.kw.has('Reach'));
         const verliert=gegen.some(x=>x.p>=w.t&&(x.t>w.p||!klug));
-        return BOT.wesen==='wild'||!verliert||darf.length>b.length*2+1});
+        return BOT.wesen==='wild'||!verliert||darf.length>b.length*2+1})};
+      // am Tisch: der Stärkste zuerst; lohnt sich dort kein Angriff, der Nächste
+      if(amTisch()){const f=zielfolge();ziel=f.find(p=>lohnt(p).length)||f[0]}
+      if(BOT.wesen==='rache')ziel=ziele.find(p=>p.pid===racheAn)||ziel;
+      wahl=lohnt(ziel);
       if(BOT.wesen==='vorsicht')wahl=wahl.slice(0,Math.ceil(darf.length/2));
       if(klug){ // Verteidiger zurückhalten, wenn man selbst knapp wird
         const drohung=Math.max(0,...ziele.map(p=>kreaturen(p.pid).reduce((s,c)=>s+kraft(c,p.pid).p,0)));

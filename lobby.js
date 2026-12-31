@@ -21,7 +21,7 @@ const auf=()=>{if(!decks.size||[...decks.values()].every(d=>d.eigen))verwalten.o
 const altListe=deckList;
 deckList=function(...a){const r=altListe.apply(this,a);auf();bauen.hidden=![...decks.values()].some(d=>!d.eigen);knopftext();zeigeEntwuerfe();return r};
 const knopftext=()=>bauen.textContent=decks.get($('deck').value)?.eigen?'✏️ Deck bearbeiten':'🛠 Eigenes Deck bauen';
-$('deck').addEventListener('change',knopftext);$('format')?.addEventListener('change',knopftext);
+$('deck').addEventListener('change',knopftext);$('format')?.addEventListener('change',()=>{knopftext();zeigeEntwuerfe()});
 const warte=setInterval(()=>{if(!window.READY)return;clearInterval(warte);auf();bauen.hidden=!decks.size;zeigeEntwuerfe();if($('deckfehler').textContent)verwalten.open=true},200);
 document.head.append(el('style',{textContent:`
 .dbgross#dbimport .dbtitel{flex-basis:auto}#dbimport textarea{background:#1c1c1e;color:#fff;border:1px solid #ffffff30;border-radius:10px;padding:8px}

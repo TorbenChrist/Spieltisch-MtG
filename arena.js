@@ -15,7 +15,7 @@ function waehlen(){
   const wahl=(werte,v)=>{const s=el('select',{},...werte.map(([w,t])=>el('option',{value:w,textContent:t})));if(v!==undefined)s.value=v;return s};
   const format=wahl(arten.map(a=>[a,a==='standard'?'Standard':'Commander']),arten.includes($('format')?.value)?$('format').value:arten[0]);
   const anzahl=wahl([['2','2 Roboter'],['3','3 Roboter'],['4','4 Roboter'],['5','5 Roboter'],['0','Keine – meine Freunde spielen']],'2');
-  const stufe=wahl([['experte','Experte'],['klug','Standard']],'experte');
+  const stufe=wahl([['experte','Experte'],['klug','Normal']],'experte');
   const serie=wahl([['0','Ein Spiel zum Zusehen'],['10','10 Spiele – Decks vergleichen'],['20','20 Spiele – Decks vergleichen'],['50','50 Spiele – Decks vergleichen']],'0');
   serie.id='arenaserie';
   const zeilen=el('div',{className:'arenadecks'});
@@ -41,7 +41,7 @@ function eroeffnen(format,bots,deck){
   const n=$('name'),alt=n.value.trim()||'Spieler';n.value=('👀 '+alt.replace(/^👀 /,'')).slice(0,20);
   S=null;begin(true);n.value=alt;store.set('spieltisch-name',alt);
   if(!S)return;
-  S.zuschauer=true;S.start=false;S.bereit=true;S.life=0;S.raus='schaut zu';
+  S.zuschauer=true;S.warte=false;S.format=format;S.start=false;S.bereit=true;S.life=0;S.raus='schaut zu';
   const z=Z();for(const k of ['lib','hand','field','grave','exile','cz','stapel'])if(z[k])z[k].length=0;
   tisch().aktiv='';save();render();
   window.arenaBots?.(bots);

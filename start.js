@@ -8,7 +8,7 @@ let startStand='';
 function losgehts(){
   S.start=false;startStand='';startFeld.style.display='none';
   const aktiv=tisch().aktiv;
-  note('Das Spiel beginnt. '+(!aktiv||aktiv===S.pid?'Du bist am Zug.':spielerName(aktiv)+' ist am Zug.'));
+  note('Das Spiel beginnt.'+(mitspieler().length?'':' Du bist am Zug.'));
   publish();
 }
 function startMulligan(){

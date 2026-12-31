@@ -81,6 +81,19 @@ for(const [name,content] of [['apple-mobile-web-app-capable','yes'],['mobile-web
   document.head.append(el('meta',{name,content}));
 
 const bar=$('bar');
+/* Am Handy rücken die Handkarten so eng zusammen, dass möglichst alle zu sehen sind */
+const HANDY=matchMedia('(max-width:699px), (max-height:599px)');
+function faechern(){
+  const h=$('hand'),k=[...h.querySelectorAll(':scope>.card')];
+  for(const c of k)c.style.marginLeft='';
+  if(!HANDY.matches||document.body.classList.contains('handfrei')||k.length<2||h.clientWidth<1)return;
+  const zuviel=h.scrollWidth-h.clientWidth;if(zuviel<=0)return;
+  const eng=Math.min(zuviel/(k.length-1),Math.max(0,k[0].offsetWidth-34));
+  k.forEach((c,i)=>{if(i)c.style.marginLeft=-eng+'px'});
+}
+const altFaechern=render;
+render=function(...a){const r=altFaechern.apply(this,a);faechern();requestAnimationFrame(faechern);return r};
+addEventListener('resize',faechern);
 let klein=false;try{klein=localStorage.getItem('mtg-gegnerklein')==='1'}catch(e){}
 document.body.classList.toggle('gegnerklein',klein);
 const zu=()=>{bar.classList.remove('offen');$('mehr').textContent='☰'};

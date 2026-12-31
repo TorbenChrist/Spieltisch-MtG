@@ -5,7 +5,7 @@
 if(window.BOT)return;
 const GROSS=matchMedia('(min-width:700px) and (min-height:600px)');
 const KEY='mtg-handfeld',KOPF=30;
-let e={frei:true,zu:false,zwei:false,x:.01,y:null,w:.62,h:.2};
+let e={frei:false,zu:false,zwei:false,x:.01,y:null,w:.62,h:.2};
 try{Object.assign(e,JSON.parse(localStorage.getItem(KEY))||{})}catch{}
 const merken=()=>{try{localStorage.setItem(KEY,JSON.stringify(e))}catch{}};
 const grenze=(v,a,b)=>Math.max(a,Math.min(b,v));

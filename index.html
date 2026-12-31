@@ -189,7 +189,7 @@ button.alarm{background:#a33;animation:blink 1s infinite alternate}@keyframes bl
 <script>
 'use strict';
 const ICE=null; // nur bei Bedarf, z. B. TURN-Dienst: [{urls:'turn:…',username:'…',credential:'…'}]
-const PREFIX='mtg-tisch-tc-', VER=2, MAX=6, KEY='spieltisch-stand';
+const PREFIX='mtg-tisch-tc-', VER=3, MAX=6, KEY='spieltisch-stand';
 const $=id=>document.getElementById(id);
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 const rnd=n=>{const max=Math.floor(4294967296/n)*n,a=new Uint32Array(1);do crypto.getRandomValues(a);while(a[0]>=max);return a[0]%n};
@@ -255,6 +255,7 @@ const ZONES=['lib','hand','field','grave','exile','cz','stapel'];
 const save=()=>store.set(KEY,JSON.stringify(S));
 function newGame(){
   const d=decks.get(S.deck),all=[];
+  if(!d){S.zones[S.pid]={lib:[],cz:[],hand:[],field:[],grave:[],exile:[],stapel:[]};S.pool={};S.casts={};S.cdmg={};S.angriff=S.verteidigung=null;S.wirkungen={};S.halten=S.land=S.zieht=false;S.mulls=0;S.life=20;return} // Gast ohne Deck: wählt im Warteraum
   for(const k of d.json.karten)for(let i=0;i<k.n;i++)all.push({id:uid(),deck:d.id,k:k.k,cmd:d.json.commander.includes(k.k)});
   S.zones[S.pid]={lib:all.filter(c=>!c.cmd),cz:all.filter(c=>c.cmd),hand:[],field:[],grave:[],exile:[],stapel:[]};
   S.pool={};S.casts={};S.cdmg={};S.angriff=S.verteidigung=null;S.wirkungen={};S.halten=false;S.land=false;S.zieht=false;
@@ -423,7 +424,7 @@ function say(text){text=S.name+' '+text;note(text);send({t:'log',text})}
 let undo=[];
 const snap=()=>{undo.push(JSON.stringify([Z(),S.life,S.pool||{},S.casts||{},!!S.land,S.extra||0]));if(undo.length>30)undo.shift()};
 function restore(j){const [z,l,pool,casts,land,extra]=JSON.parse(j);if(land!==undefined){S.land=land;S.extra=extra}z.stapel||=[];S.zones[S.pid]=z;S.life=l;S.pool=pool;S.casts=casts}
-function roster(){players=[me(),...players.filter(p=>p.pid!==S.pid)];send({t:'raum',players});render()}
+function roster(){players=[me(),...players.filter(p=>p.pid!==S.pid)];send({t:'raum',players,format:S.format,warte:!!S.warte});render()}
 function takeState(raw){
   const s=stateIn(raw||{});if(!s.pid||s.pid===S.pid)return null;
   if(others[s.pid]&&s.seq<=others[s.pid].seq)return null;
@@ -524,13 +525,13 @@ function enter(){
 function begin(isHost){
   const msg=t=>$('msg').textContent=t;
   if(typeof Peer==='undefined')return msg('peerjs.min.js fehlt oder wurde nicht geladen.');
-  const deck=$('deck').value;if(!decks.has(deck))return msg('Bitte zuerst eine Deckdatei hinzufügen.');
+  const deck=decks.has($('deck').value)?$('deck').value:'';if(isHost&&!deck)return msg('Bitte zuerst eine Deckdatei hinzufügen.');
   const code=isHost?Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[rnd(32)]).join(''):$('code').value.trim().toUpperCase();
   if(code.length!==4)return msg('Bitte den 4-stelligen Raumcode eingeben.');
   const name=$('name').value.trim()||'Spieler';store.set('spieltisch-name',name);store.set('spieltisch-deck',deck);
   let prev=null;try{prev=JSON.parse(store.get(KEY))}catch{}
-  if(!isHost&&prev&&prev.code===code&&prev.name===name&&decks.has(prev.deck)){S=prev;Z().exile||=[];Z().stapel||=[];return enter()}
-  S={pid:uid(),name,code,isHost,deck,seq:1,zones:{},life:20};newGame();save();enter();
+  if(!isHost&&prev&&prev.code===code&&prev.name===name&&(decks.has(prev.deck)||!prev.deck)){S=prev;Z().exile||=[];Z().stapel||=[];return enter()}
+  S={pid:uid(),name,code,isHost,deck,deckWunsch:deck,seq:1,zones:{},life:20,warte:isHost&&!window.OHNE_START,format:decks.get(deck)?.json.modus==='standard'?'standard':$('format')?.value||'commander'};newGame();save();enter();
 }
 function leave(tell=true){
   if(tell){if(S.isHost)send({t:'log',text:S.name+' hat den Raum geschlossen.'});else tx(host,{t:'tschuess'})}
@@ -849,7 +850,7 @@ function resumeButton(){
   let old=null;try{old=JSON.parse(store.get(KEY))}catch{}
   const b=$('resume');b.hidden=!old;if(!old)return;
   b.textContent='Weiterspielen in Raum '+old.code;
-  b.onclick=()=>{if(!decks.has(old.deck))return $('msg').textContent='Die Deckdatei fehlt auf diesem Gerät. Bitte erneut hinzufügen.';S=old;Z().exile||=[];enter()};
+  b.onclick=()=>{if(old.deck&&!decks.has(old.deck))return $('msg').textContent='Die Deckdatei fehlt auf diesem Gerät. Bitte erneut hinzufügen.';S=old;Z().exile||=[];enter()};
 }
 (async()=>{
   $('name').value=store.get('spieltisch-name')||'';
@@ -899,6 +900,6 @@ function resumeButton(){
 <script src="eigen.js"></script>
 <script src="lobby.js"></script>
 <script src="serie.js"></script>
-<script src="bot.js"></script>
+<script src="bot.js"></script><script src="raum.js"></script><script src="sicher.js"></script><script src="politik.js"></script>
 </body>
 </html>

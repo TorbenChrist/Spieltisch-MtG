@@ -65,10 +65,15 @@ function menue(){
   const alle=[...$('bar').querySelectorAll(':scope>button')].filter(b=>b.id&&!NICHT.includes(b.id)&&b.style.display!=='none');
   const proxy=b=>el('button',{textContent:b.dataset.voll||b.textContent,disabled:b.disabled,onclick:()=>{close();b.click()}});
   const rest=alle.filter(b=>!GRUPPEN.some(g=>g[1].includes(b.id)));
-  const teile=[...GRUPPEN,['Weiteres',rest.map(b=>b.id)]].map(([t,ids])=>{
-    const k=ids.map(i=>alle.find(b=>b.id===i)).filter(Boolean);
-    return k.length?el('div',{},el('h4',{textContent:t}),el('div',{className:'knopfgitter'},...k.map(proxy))):null}).filter(Boolean);
-  show(el('b',{textContent:'☰ Menü · '+($('room').textContent||'')}),el('div',{className:'menue2'},...teile));
+  const EIN=['Automatik','Ansicht','Weiteres'];
+  const seite=einst=>{
+    const teile=[...GRUPPEN,['Weiteres',rest.map(b=>b.id)]].filter(g=>EIN.includes(g[0])===einst).map(([t,ids])=>{
+      const k=ids.map(i=>alle.find(b=>b.id===i)).filter(Boolean);
+      return k.length?el('div',{},el('h4',{textContent:t}),el('div',{className:'knopfgitter'},...k.map(proxy))):null}).filter(Boolean);
+    const wechsel=el('button',{id:einst?'menuezurueck':'menueeinst',textContent:einst?'‹ Zurück':'⚙️ Einstellungen',onclick:()=>seite(!einst)});
+    show(el('b',{textContent:(einst?'⚙️ Einstellungen':'☰ Menü · '+($('room').textContent||''))}),el('div',{className:'menue2'},...teile),wechsel);
+  };
+  seite(false);
 }
 $('mehr').onclick=menue;
 

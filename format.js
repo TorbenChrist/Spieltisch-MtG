@@ -5,7 +5,7 @@ const modus=d=>d?.json?.modus==='standard'?'standard':'commander';
 const FORMATE={commander:'Commander',standard:'Standard'};
 const merke=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const lies=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
-const roomModus=()=>modus(decks.get(S?.deck));
+const roomModus=()=>S?.format||modus(decks.get(S?.deck));
 window.deckModus=modus;
 window.passtFormat=d=>!S?.code||modus(d)===roomModus();
 const zahlK=l=>l.reduce((s,c)=>s+c.n,0);
@@ -20,9 +20,7 @@ const zeigeInfo=()=>info_.style.display=decks.get($('deck').value)?.json.beschre
 const altListe=deckList;
 deckList=function(sel){
   altListe(sel);
-  const alle=[...decks.values()],hat=alle.some(d=>modus(d)==='standard');
-  wahlFeld.style.display=hat?'':'none';
-  wahl.value=hat?(sel&&decks.has(sel)?modus(decks.get(sel)):lies('spieltisch-format')||'commander'):'commander';
+  wahl.value=sel&&decks.has(sel)?modus(decks.get(sel)):lies('spieltisch-format')||'commander';
   filtern(sel);
 };
 function filtern(sel){
@@ -57,7 +55,8 @@ welcome=function(conn){
   conn.on=(art,f)=>on(art,art!=='data'?f:m=>{
     if(m?.t==='hallo'&&S&&m.player&&!String(m.player.name||'').startsWith('👀')){
       const d=(m.player.decks||[]).find(x=>x.id===m.player.deck),g=d?.modus==='standard'?'standard':'commander';
-      if(d&&g!==roomModus())return tx(conn,{t:'nein',why:`Dieser Raum spielt ${FORMATE[roomModus()]}. Bitte beim Format „${FORMATE[roomModus()]}“ wählen.`});
+      if(!S.warte&&!d)return tx(conn,{t:'nein',why:'Das Spiel läuft schon. Bitte zuerst ein passendes Deck laden.'});
+      if(!S.warte&&g!==roomModus())return tx(conn,{t:'nein',why:`Dieser Raum spielt ${FORMATE[roomModus()]}. Bitte beim Format „${FORMATE[roomModus()]}“ wählen.`});
     }
     f(m);
   });
@@ -79,7 +78,7 @@ window.naechstesSpiel=neu=>{
 };
 const altNeu=newGame;
 newGame=function(...a){
-  const d=decks.get(S.deck),b=S.board?.deck===d.id?S.board:gemerkt(d);
+  const d=decks.get(S.deck),b=d&&(S.board?.deck===d.id?S.board:gemerkt(d));
   if(!b)return altNeu.apply(this,a);
   const orig=d.json.karten;d.json.karten=b.karten;
   try{return altNeu.apply(this,a)}finally{d.json.karten=orig}
@@ -180,7 +179,7 @@ render=function(){
 };
 function deckKnopf(){
   const leiste=document.querySelector('#start .startliste');if(window.BOT||!leiste)return;
-  const da=S.start&&!S.bereit&&!S.tauschen&&roomModus()==='standard',knopf=$('deckanpassen');
+  const da=S.start&&!S.bereit&&!S.tauschen&&roomModus()==='standard'&&decks.has(S.deck),knopf=$('deckanpassen');
   if(!da)return knopf?.remove();
   const d=decks.get(S.deck),n=zahlK(aktuell(d).karten),text=`🃏 Deck anpassen (${n} Karten)`;
   if(knopf){if(knopf.textContent!==text)knopf.textContent=text;return}

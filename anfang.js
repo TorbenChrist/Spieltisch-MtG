@@ -41,6 +41,7 @@ function zeigen(runden,sieger){
     // bei Gleichstand zählt für die Beteiligten der letzte Wurf
     erste.forEach(([pid],i)=>{const w=runden.map(r=>r.find(x=>x[0]===pid)?.[1]).filter(Boolean);zahlen[i].textContent=w.join(' → ');zahlen[i].parentNode.classList.toggle('sieger',pid===sieger)});
     unter.textContent=sieger===S.pid?'Du fängst an!':name(sieger)+' fängt an!';
+    note('Das Spiel beginnt. '+(sieger===S.pid?'Du fängst an.':name(sieger)+' fängt an.'));
     setTimeout(()=>dieses.remove(),8000);
   },100);
 }
