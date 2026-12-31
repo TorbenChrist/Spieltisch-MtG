@@ -79,12 +79,23 @@ window.naechstesSpiel=neu=>{
 };
 const altNeu=newGame;
 newGame=function(...a){
-  const d=decks.get(S.deck),b=S.board?.deck===d.id&&S.board;
+  const d=decks.get(S.deck),b=S.board?.deck===d.id?S.board:gemerkt(d);
   if(!b)return altNeu.apply(this,a);
   const orig=d.json.karten;d.json.karten=b.karten;
   try{return altNeu.apply(this,a)}finally{d.json.karten=orig}
 };
 
+/* „für nächstes Mal merken“: die eigene Zusammenstellung je Deck auf diesem Gerät */
+function gemerkt(d){
+  if(window.BOT||!d)return null;
+  try{
+    const g=JSON.parse(lies('spieltisch-eigen-'+d.id)),da=new Set([...d.json.karten,...(d.json.sideboard||[])].map(c=>c.k));
+    if(g&&[...g.karten,...g.side].every(c=>da.has(c.k))&&zahlK(g.karten)>=60)return{deck:d.id,karten:g.karten,side:g.side};
+  }catch(e){}
+  return null;
+}
+const aktuell=d=>S.board?.deck===d.id?S.board:gemerkt(d)||original(d);
+let merkWahl=false;
 const feld=el('div',{id:'sideboard'});feld.style.display='none';document.body.append(feld);
 let entwurf=null;
 const original=d=>({deck:d.id,karten:d.json.karten.map(c=>({k:c.k,n:c.n})),side:(d.json.sideboard||[]).map(c=>({k:c.k,n:c.n}))});
@@ -98,7 +109,11 @@ let anpassen=false;
 const gleichesDeck=(a,b)=>{const t=x=>x.karten.filter(c=>c.n).map(c=>c.k+':'+c.n).sort().join();return t(a)===t(b)};
 function schliessen(){anpassen=false;entwurf=null;offen='';feld.style.display='none';render()}
 function fertig(){
-  const d=decks.get(S.deck),alt=S.board?.deck===d.id?S.board:original(d),vorher=anpassen,mulls=S.mulls;
+  const d=decks.get(S.deck),alt=aktuell(d),vorher=anpassen,mulls=S.mulls;
+  if(vorher){
+    if(merkWahl&&!gleichesDeck(original(d),entwurf))merke('spieltisch-eigen-'+d.id,JSON.stringify(entwurf));
+    else try{localStorage.removeItem('spieltisch-eigen-'+d.id)}catch(e){}
+  }
   if(vorher&&gleichesDeck(alt,entwurf))return schliessen();
   S.board=kopie(entwurf);S.tauschen=false;anpassen=false;entwurf=null;feld.style.display='none';
   undo=[];newGame();if(vorher)S.mulls=mulls;
@@ -106,7 +121,7 @@ function fertig(){
 }
 function zeichnen(){
   const d=decks.get(S.deck);
-  if(!entwurf||entwurf.deck!==d.id)entwurf=kopie(S.board?.deck===d.id?S.board:original(d));
+  if(!entwurf||entwurf.deck!==d.id)entwurf=kopie(aktuell(d));
   const tipp=(d.json.beschreibung||'').split(/Sideboard-Tipp\s*/)[1]||'';
   const spalte=(titel,liste,ziel,id)=>el('div',{className:'sbspalte',id},el('h3',{textContent:`${titel} (${zahlK(liste)})`}),
     el('div',{className:'sbkarten'},...liste.filter(c=>c.n).map(c=>{
@@ -121,6 +136,7 @@ function zeichnen(){
     el('div',{textContent:anpassen?'Nach „Fertig“ wird neu gemischt und du ziehst eine neue Hand.':'Stand im Match: '+punktStand()}),
     ...(tipp?[el('div',{className:'sbtipp',textContent:'💡 '+tipp.trim()})]:[]),
     el('div',{className:'sbreihe'},spalte('Deck',entwurf.karten,entwurf.side,'sbdeck'),spalte('Sideboard',entwurf.side,entwurf.karten,'sbside')),
+    ...(anpassen?[el('label',{className:'sbmerken'},el('input',{type:'checkbox',id:'sbmerken',checked:merkWahl,onchange:e=>merkWahl=e.target.checked}),' Für nächstes Mal merken')]:[]),
     el('div',{className:'sbfuss'},
       ...(anpassen?[el('button',{id:'sbzurueck',textContent:'Abbrechen',onclick:schliessen})]:[]),
       el('button',{textContent:'Originaldeck',onclick:()=>{entwurf=original(d);zeichnen()}}),
@@ -166,9 +182,9 @@ function deckKnopf(){
   const leiste=document.querySelector('#start .startliste');if(window.BOT||!leiste)return;
   const da=S.start&&!S.bereit&&!S.tauschen&&roomModus()==='standard',knopf=$('deckanpassen');
   if(!da)return knopf?.remove();
-  const d=decks.get(S.deck),n=zahlK((S.board?.deck===d.id?S.board:original(d)).karten),text=`🃏 Deck anpassen (${n} Karten)`;
+  const d=decks.get(S.deck),n=zahlK(aktuell(d).karten),text=`🃏 Deck anpassen (${n} Karten)`;
   if(knopf){if(knopf.textContent!==text)knopf.textContent=text;return}
-  leiste.before(el('button',{id:'deckanpassen',textContent:text,onclick:()=>{anpassen=true;entwurf=null;offen='';render()}}));
+  leiste.before(el('button',{id:'deckanpassen',textContent:text,onclick:()=>{merkWahl=!!gemerkt(d);anpassen=true;entwurf=null;offen='';render()}}));
 }
 const altLeave=leave;
 leave=function(...a){feld.style.display='none';entwurf=null;anpassen=false;return altLeave(...a)};
@@ -184,6 +200,7 @@ document.head.append(el('style',{textContent:`
 .sbkarte .card{position:static;width:82px;height:115px;cursor:pointer}
 .sbzeile{display:flex;justify-content:space-between;align-items:center}.sbzeile button{min-height:28px;padding:2px 6px}
 .sbfuss{display:flex;gap:10px}.sbfuss button{min-height:46px;min-width:150px}
+.sbmerken{display:flex;gap:8px;align-items:center;min-height:36px}.sbmerken input{width:22px;height:22px;min-height:0}
 #deckanpassen{min-height:44px;padding:8px 18px;flex:none}
 @media (max-width:600px){.sbfuss button{min-width:0}}
 @media (max-width:600px){.sbkarte .card{width:62px;height:87px}.sbreihe{gap:6px}.sbspalte{padding:5px}}
