@@ -63,7 +63,6 @@ let stufe=1;
 const tempo=el('button',{id:'tempo',onclick:()=>{stufe=(stufe+1)%TEMPO.length;window.BOT_TAKT=TEMPO[stufe][1];tempo.textContent=TEMPO[stufe][0]}});
 const pause=el('button',{id:'pause',className:'main',textContent:'⏸ Pause',onclick:()=>{window.BOT_PAUSE=!window.BOT_PAUSE;pause.textContent=window.BOT_PAUSE?'▶ Weiter':'⏸ Pause'}});
 tempo.textContent=TEMPO[stufe][0];
-$('bar').prepend(pause,tempo);
 const altRender=render;
 render=function(...a){
   const r=altRender.apply(this,a),z=!!S?.zuschauer;
@@ -74,6 +73,9 @@ render=function(...a){
     window.gegnerAblagen?.();
     const bots=(window.arenaSoll?.()||0)>0;pause.hidden=tempo.hidden=!(bots&&S.isHost);
   }
+  // Pause und Tempo gibt es nur im Zuschauerraum, sonst auch nicht im Menü
+  if(z&&S.isHost){if(!pause.isConnected&&!$('pause'))$('bar').prepend(pause,tempo)}
+  else{pause.remove();tempo.remove();if(window.BOT_PAUSE){window.BOT_PAUSE=false;pause.textContent='⏸ Pause'}}
   return r;
 };
 /* Zuschauer-Sitze nicht als Gegner zeigen */
@@ -93,6 +95,7 @@ html body.zuschauer #game#game#game>#bar>button{flex:0 0 auto;width:auto}
 html body.zuschauer #game#game#game>#opps{display:grid!important;flex:1 1 0!important;min-height:0;height:auto!important;max-height:none!important;grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr);gap:4px;overflow:hidden}
 html body.zuschauer #game#game#game>#opps>.seat:not(.big):not(.gast){display:flex!important;flex-direction:column;min-height:0}
 html body.zuschauer #game#game#game>#opps>.seat:not(.big) .mat{display:flex!important;flex:1;min-height:0}
+html body.zuschauer #stapel#stapel{top:auto!important;left:auto!important;right:8px!important;bottom:calc(110px + env(safe-area-inset-bottom))!important;max-height:42dvh}
 @media (min-width:700px){html body.zuschauer #game#game#game>#opps{grid-template-columns:1fr 1fr}}
 `}));
 })();

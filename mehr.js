@@ -54,7 +54,7 @@ function streifen(){
 }
 
 /* ---------- Rückblick-Knopf in die Leiste statt über Namen und Leben ---------- */
-function chipUmziehen(){const c=$('rueckchip');if(c&&handy.matches&&c.parentNode!==$('bar'))$('bar').prepend(c)}
+function chipUmziehen(){const c=$('rueckchip');if(c&&c.parentNode!==$('bar'))$('bar').prepend(c)}
 
 const altRender=render;
 render=function(...a){const r=altRender.apply(this,a);try{if(S&&S.code){chipUmziehen();streifen()}}catch(e){console.warn('mehr',e)}return r};
@@ -79,12 +79,23 @@ document.head.append(el('style',{textContent:`
 .mk{position:relative;flex:none;width:26px;height:34px;border-radius:4px;background:#333 center 25%/cover;box-shadow:0 0 0 1px #fff6}
 .mk.quer{transform:rotate(12deg);opacity:.65}
 .mk b{position:absolute;left:0;right:0;bottom:0;font-size:9px;line-height:11px;text-align:center;background:#000c;color:#fff;border-radius:0 0 4px 4px}
-#bar>#rueckchip{position:static;flex:none;min-height:36px;padding:2px 10px;font-size:13px}
+#bar>#rueckchip{order:-1;position:static;flex:none;min-height:36px;padding:2px 10px;font-size:13px}
 @media (max-width:600px),(max-height:500px){
-  #bar>#rueckchip{order:-1}
   .card .zaehler b[data-kurz]{font-size:0;display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 3px;border-radius:999px}
   .card .zaehler b[data-kurz]::after{content:attr(data-kurz);font-size:12px}
   .card .zaehler{top:4px;left:auto;right:2px;align-items:flex-end}
+}
+#box .autohaken{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0;min-height:36px}
+#box .autohaken input{width:22px;height:22px;min-height:0;margin:0;flex:none}
+#myhead>button{min-width:34px;min-height:32px}
+@media (max-height:500px){
+  #start{gap:4px!important;padding:6px 8px!important}#start h2{font-size:20px!important}
+  #start .starthand{flex-wrap:nowrap;gap:4px}
+  #start .starthand .card{height:min(42dvh,calc((100vw - 60px) * .19))!important}
+  #start>.klein{display:none}
+  #start .startknoepfe button{min-height:42px!important;font-size:16px}
+  #start #deckanpassen{min-height:36px}
+  #start .startliste{font-size:13px}
 }
 @media (max-height:500px) and (orientation:landscape){
   html body.nurich #game #opps.kacheln .seat.fokus:not(.big){display:flex}
