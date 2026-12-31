@@ -87,15 +87,22 @@ newGame=function(...a){
 
 const feld=el('div',{id:'sideboard'});feld.style.display='none';document.body.append(feld);
 let entwurf=null;
-const original=d=>({deck:d.id,karten:d.json.karten.map(c=>({k:c.k,n:c.n})),side:d.json.sideboard.map(c=>({k:c.k,n:c.n}))});
+const original=d=>({deck:d.id,karten:d.json.karten.map(c=>({k:c.k,n:c.n})),side:(d.json.sideboard||[]).map(c=>({k:c.k,n:c.n}))});
 const kopie=b=>({deck:b.deck,karten:b.karten.map(c=>({...c})),side:b.side.map(c=>({...c}))});
 function schieben(von,nach,k){
   const a=von.find(c=>c.k===k);if(!a?.n)return;a.n--;
   const b=nach.find(c=>c.k===k);b?b.n++:nach.push({k,n:1});
 }
+/* Vor dem ersten Spiel: Deck selbst anpassen, solange die Hand noch nicht behalten ist */
+let anpassen=false;
+const gleichesDeck=(a,b)=>{const t=x=>x.karten.filter(c=>c.n).map(c=>c.k+':'+c.n).sort().join();return t(a)===t(b)};
+function schliessen(){anpassen=false;entwurf=null;offen='';feld.style.display='none';render()}
 function fertig(){
-  S.board=kopie(entwurf);S.tauschen=false;entwurf=null;feld.style.display='none';
-  undo=[];newGame();say('ist mit dem Sideboard fertig.');changed();
+  const d=decks.get(S.deck),alt=S.board?.deck===d.id?S.board:original(d),vorher=anpassen,mulls=S.mulls;
+  if(vorher&&gleichesDeck(alt,entwurf))return schliessen();
+  S.board=kopie(entwurf);S.tauschen=false;anpassen=false;entwurf=null;feld.style.display='none';
+  undo=[];newGame();if(vorher)S.mulls=mulls;
+  say(vorher?'hat das Deck angepasst und neu gezogen.':'ist mit dem Sideboard fertig.');changed();
 }
 function zeichnen(){
   const d=decks.get(S.deck);
@@ -110,11 +117,12 @@ function zeichnen(){
     })));
   const ok=zahlK(entwurf.karten)>=60&&zahlK(entwurf.side)<=15;
   const alt=[...feld.querySelectorAll('.sbkarten')].map(x=>x.scrollTop),oben=feld.scrollTop;
-  feld.replaceChildren(el('h2',{textContent:'Sideboard – Karten antippen zum Tauschen'}),
-    el('div',{textContent:'Stand im Match: '+punktStand()}),
+  feld.replaceChildren(el('h2',{textContent:(anpassen?'Deck anpassen':'Sideboard')+' – Karten antippen zum Tauschen'}),
+    el('div',{textContent:anpassen?'Nach „Fertig“ wird neu gemischt und du ziehst eine neue Hand.':'Stand im Match: '+punktStand()}),
     ...(tipp?[el('div',{className:'sbtipp',textContent:'💡 '+tipp.trim()})]:[]),
     el('div',{className:'sbreihe'},spalte('Deck',entwurf.karten,entwurf.side,'sbdeck'),spalte('Sideboard',entwurf.side,entwurf.karten,'sbside')),
     el('div',{className:'sbfuss'},
+      ...(anpassen?[el('button',{id:'sbzurueck',textContent:'Abbrechen',onclick:schliessen})]:[]),
       el('button',{textContent:'Originaldeck',onclick:()=>{entwurf=original(d);zeichnen()}}),
       el('button',{id:'sbfertig',className:'main',disabled:!ok,textContent:ok?'Fertig':'Deck braucht 60, Sideboard höchstens 15',onclick:fertig})));
   feld.querySelectorAll('.sbkarten').forEach((x,i)=>x.scrollTop=alt[i]||0);feld.scrollTop=oben;
@@ -143,17 +151,27 @@ let offen='';
 const altRender=render;
 render=function(){
   altRender();
-  if(!S||!S.code){feld.style.display='none';entwurf=null;offen='';return}
+  if(!S||!S.code){feld.style.display='none';entwurf=null;offen='';anpassen=false;return}
   document.body.classList.toggle('standard',roomModus()==='standard');
-  if(S.tauschen&&S.start){
+  if(S.bereit||!S.start)anpassen=false;
+  deckKnopf();
+  if((S.tauschen||anpassen)&&S.start){
     if(window.BOT){setTimeout(()=>{if(S?.tauschen)botTausch()},300);return}
     if(feld.style.display==='none'){feld.style.display='flex';offen='';}
     const stand=S.deck+JSON.stringify(punktStand());
     if(offen!==stand){offen=stand;zeichnen()}
   }else{feld.style.display='none';offen=''}
 };
+function deckKnopf(){
+  const leiste=document.querySelector('#start .startliste');if(window.BOT||!leiste)return;
+  const da=S.start&&!S.bereit&&!S.tauschen&&roomModus()==='standard',knopf=$('deckanpassen');
+  if(!da)return knopf?.remove();
+  const d=decks.get(S.deck),n=zahlK((S.board?.deck===d.id?S.board:original(d)).karten),text=`🃏 Deck anpassen (${n} Karten)`;
+  if(knopf){if(knopf.textContent!==text)knopf.textContent=text;return}
+  leiste.before(el('button',{id:'deckanpassen',textContent:text,onclick:()=>{anpassen=true;entwurf=null;offen='';render()}}));
+}
 const altLeave=leave;
-leave=function(...a){feld.style.display='none';entwurf=null;return altLeave(...a)};
+leave=function(...a){feld.style.display='none';entwurf=null;anpassen=false;return altLeave(...a)};
 
 document.head.append(el('style',{textContent:`
 #sideboard{position:fixed;inset:0;z-index:48;background:#111f;flex-direction:column;align-items:center;gap:8px;padding:10px;overflow:auto}
@@ -166,6 +184,8 @@ document.head.append(el('style',{textContent:`
 .sbkarte .card{position:static;width:82px;height:115px;cursor:pointer}
 .sbzeile{display:flex;justify-content:space-between;align-items:center}.sbzeile button{min-height:28px;padding:2px 6px}
 .sbfuss{display:flex;gap:10px}.sbfuss button{min-height:46px;min-width:150px}
+#deckanpassen{min-height:44px;padding:8px 18px;flex:none}
+@media (max-width:600px){.sbfuss button{min-width:0}}
 @media (max-width:600px){.sbkarte .card{width:62px;height:87px}.sbreihe{gap:6px}.sbspalte{padding:5px}}
 body.standard #cz{display:none}
 #deckinfo{min-height:36px}.wichtig{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:560px}.wichtig img{width:110px;border-radius:6px;cursor:pointer}img.gross{max-width:min(340px,85vw);border-radius:14px}`}));
