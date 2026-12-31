@@ -406,12 +406,12 @@ const list=(a,f,n=300)=>Array.isArray(a)?a.slice(0,n).map(f):[];
 const stateIn=s=>({mana:{n:num(s.mana&&s.mana.n,0,999),f:Object.fromEntries([...'WUBRGC'].map(x=>[x,num(s.mana&&s.mana.f&&s.mana.f[x],0,999)]))},pid:str(s.pid,12),seq:num(s.seq,0,1e12),life:num(s.life,-999,9999),start:!!s.start,bereit:!!s.bereit,raus:!!s.raus,gift:num(s.gift,0,999),hand:num(s.hand,0,999),lib:num(s.lib,0,999),
   kd:list(s.kd,x=>({name:str(x&&x.name,40),n:num(x&&x.n,0,9999)}),12),field:list(s.field,cardIn),grave:list(s.grave,cardIn),exile:list(s.exile,cardIn),cz:list(s.cz,cardIn)});
 const playerIn=p=>({pid:str(p&&p.pid,12),name:str(p&&p.name,48)||'Spieler',online:!!(p&&p.online),deck:str(p&&p.deck,80),
-  decks:list(p&&p.decks,d=>({id:str(d&&d.id,80),name:str(d&&d.name,60),version:str(d&&d.version,12),modus:str(d&&d.modus,10)}),40)});
+  decks:list(p&&p.decks,d=>({id:str(d&&d.id,80),name:str(d&&d.name,60),version:str(d&&d.version,12),modus:str(d&&d.modus,10),q:list(d&&d.q,x=>[str(x&&x[0],80),str(x&&x[1],60)],20)}),60)});
 
 /* ---------- Netz ---------- */
 let peer=null, host=null, conns=new Map(), players=[], others={}, lastRecv=0, gen=0, retryTimer=0, connected=false;
 const peerOpts=()=>window.PEER_OPTS||(ICE?{config:{iceServers:ICE}}:{});
-const me=()=>({pid:S.pid,name:S.name,online:true,deck:S.deck,decks:[...decks.values()].map(d=>({id:d.id,name:d.json.name,version:d.json.version,modus:d.json.modus||''}))});
+const me=()=>({pid:S.pid,name:S.name,online:true,deck:S.deck,decks:[...decks.values()].map(d=>({id:d.id,name:d.json.name,version:d.json.version,modus:d.json.modus||'',q:d.json.quellIds||[]}))});
 function tx(conn,msg){if(conn&&conn.open){if(window.SPY)window.SPY.push(JSON.stringify(msg));conn.send(msg)}}
 function send(msg,except){if(S.isHost){for(const [pid,c] of conns)if(pid!==except)tx(c.conn,msg)}else tx(host,msg)}
 function net(text){$('net').textContent=text}
@@ -635,6 +635,9 @@ function warnings(){
   const out=[];
   for(const owner of players){const d=owner.decks.find(x=>x.id===owner.deck);if(!d)continue;
     for(const p of players){const has=p.decks.find(x=>x.id===d.id);
+      // eigenes Deck: es zählt nur, ob die Deckdateien da sind, aus denen die Karten stammen
+      if(d.q?.length){const fehlt=p.pid===owner.pid?[]:d.q.filter(([id])=>!p.decks.some(x=>x.id===id)).map(x=>x[1]);
+        if(fehlt.length)out.push(`Bei ${p.name} fehlt für „${d.name}“: ${fehlt.join(', ')}.`);continue}
       if(!has)out.push(`Bei ${p.name} fehlt „${d.name}“.`);else if(has.version!==d.version)out.push(`${p.name} und ${owner.name} haben verschiedene Versionen von „${d.name}“.`)}}
   if(S.deck&&decks.get(S.deck)&&!decks.get(S.deck).json.karten.some(k=>k.info))out.push('Dein Deck hat keine Kartendaten: Mana wird nicht geprüft. Deckdatei neu erstellen.');
   return [...new Set(out)].join(' ');

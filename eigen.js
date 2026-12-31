@@ -39,7 +39,7 @@ function deckBauen(e){
   const alle=[...(cmd?[cmd]:[]),...karten];
   const farben=[...new Set(alle.flatMap(farbId))];
   const json={format:1,id:e.id,beschreibung:e.notiz||'',name:e.name,version:'e'+e.stand,commander:cmd?[cmd.k]:[],karten:alle,sideboard:side,spielsteine:steine,
-    modus:e.modus==='standard'?'standard':'',farbe:farben.length===1?FNAME[farben[0]]:farben.length?'':'Farblos',quellen:ids.map(i=>decks.get(i).json.name)};
+    quellIds:ids.map(i=>[i,decks.get(i).json.name]),modus:e.modus==='standard'?'standard':'',farbe:farben.length===1?FNAME[farben[0]]:farben.length?'':'Farblos',quellen:ids.map(i=>decks.get(i).json.name)};
   const byK=new Map([...alle,...side,...steine].map(c=>[c.k,c]));
   const vorne=cmd||karten.find(c=>!istBasis(c))||karten[0];
   if(vorne)byK.set('c001',vorne); // Titelbild
@@ -58,11 +58,17 @@ function auffrischen(){
 }
 
 /* ---------- Deckregeln ---------- */
+/* in diesem Format erlaubt? Ohne Angabe in den Kartendaten gilt die Karte als erlaubt */
+const erlaubtIn=(c,modus)=>{const l=inf(c).legalities?.[modus==='standard'?'standard':'commander'];return !l||l==='legal'||l==='restricted'};
 const summe=l=>l.reduce((s,r)=>s+r.n,0);
 function regeln(e){
   const f=[],voll=r=>quellKarte(r.d,r.k),alle=[...e.karten,...(e.side||[])];
-  if(alle.some(r=>!voll(r))||(e.commander&&!voll(e.commander)))return['Ein Deck, aus dem Karten stammen, ist auf diesem Gerät nicht geladen.'];
+  if(alle.some(r=>!voll(r))||(e.commander&&!voll(e.commander))){
+    const weg=[...new Set([...alle,...(e.commander?[e.commander]:[])].filter(r=>!voll(r)).map(r=>e.q?.[r.d]||r.d))];
+    return[`Deckdatei fehlt auf diesem Gerät: ${weg.join(', ')}`];
+  }
   const anzahl=new Map();for(const r of alle){const n=enName(voll(r));anzahl.set(n,[(anzahl.get(n)?.[0]||0)+r.n,voll(r)])}
+  if(!e.frei)for(const c of [...[...anzahl.values()].map(x=>x[1]),...(e.commander?[voll(e.commander)]:[])])if(!erlaubtIn(c,e.modus))f.push(`${c.name}: in ${e.modus==='standard'?'Standard':'Commander'} nicht erlaubt`);
   if(e.modus==='standard'){
     if(summe(e.karten)<60)f.push(`Noch ${60-summe(e.karten)} Karten bis 60`);
     if(summe(e.side||[])>15)f.push('Sideboard höchstens 15');
@@ -102,9 +108,33 @@ const farbRang=c=>{const f=farbId(c);return f.length===1?'WUBRG'.indexOf(f[0]):f
 let formatFragen=false,notizOffen=false;
 let sortierung='art';try{sortierung=localStorage.getItem('spieltisch-sortierung')||'art'}catch(x){}
 const leerFilter=()=>({text:'',farben:[],typ:'',mana:''});
-let e=null,filter=leerFilter(),insSide=false,nurMeine=false;
-const neu=()=>({id:'eigen-'+uid(),name:'',notiz:'',modus:$('format')?.value==='commander'?'commander':'standard',commander:null,karten:[],side:[],stand:0});
-function zu(){feld.hidden=true;designOffen='';e=null;document.body.classList.remove('baut')}
+let e=null,filter=leerFilter(),insSide=false,ansicht='karten',menuOffen=false,filterOffen=false,vorher=null;
+const neu=()=>({id:'eigen-'+uid(),name:'',notiz:'',frei:false,modus:$('format')?.value==='commander'?'commander':'standard',commander:null,karten:[],side:[],stand:0});
+const leer=x=>!x.karten.length&&!(x.side||[]).length&&!x.commander&&!x.notiz&&!x.name;
+const ohneStand=x=>JSON.stringify({...x,stand:0,name:x.name?.trim(),q:0});
+/* jede Änderung landet sofort im Speicher; die Fassung zählt nur bei echten Änderungen hoch */
+function merken(){
+  if(!e||formatFragen)return;
+  const l=lesen(),alt=l.find(x=>x.id===e.id);
+  if(!alt&&leer(e))return;
+  if(alt&&ohneStand(alt)===ohneStand(e))return;
+  e.stand=Date.now();
+  e.q={...e.q};for(const r of [...e.karten,...(e.side||[]),...(e.commander?[e.commander]:[])])if(decks.get(r.d))e.q[r.d]=decks.get(r.d).json.name;
+  const fest={...e,name:e.name.trim()||freierName(l)};
+  if(alt)l[l.indexOf(alt)]=fest;else l.push(fest);
+  schreiben(l);
+}
+const freierName=l=>{let i=1;while(l.some(x=>x.name==='Mein Deck '+i))i++;return 'Mein Deck '+i};
+function zu(){
+  if(feld.hidden)return;
+  merken();feld.hidden=true;designOffen='';e=null;document.body.classList.remove('baut');deckList($('deck').value);
+}
+/* ein Deck im Deckbau öffnen (null = neues) */
+function oeffnen(id){
+  const x=id&&lesen().find(x=>x.id===id);
+  e=x?structuredClone(x):neu();if(!x)e.name='';
+  vorher=x?structuredClone(x):null;formatFragen=!x;insSide=false;ansicht='karten';menuOffen=false;filter=leerFilter();
+}
 const bildUrl=r=>imgUrl({deck:r.d,k:r.k});
 const liste=()=>insSide&&e.modus==='standard'?e.side:e.karten;
 const finde=(l,c)=>l.find(r=>enName(quellKarte(r.d,r.k)||{name:''})===enName(c));
@@ -141,9 +171,9 @@ function designs(x){
 }
 const passt=x=>{
   const c=x.c,t=filter.text.toLowerCase();
-  if(nurMeine&&!drin(c))return false;
+  if(!e.frei&&!erlaubtIn(c,e.modus))return false;
   if(t&&!`${c.name} ${enName(c)} ${typ(c)} ${inf(c).printed_type_line||''} ${text(c)}`.toLowerCase().includes(t))return false;
-  if(filter.farben.length){const f=farbId(c);if(!(f.length?f.some(x=>filter.farben.includes(x)):filter.farben.includes('C')))return false}
+  if(filter.farben.length){const f=farbId(c);if(!(f.length?f.every(x=>filter.farben.includes(x)):filter.farben.includes('C')))return false}
   if(filter.typ&&!new RegExp(filter.typ).test(typ(c)))return false;
   if(filter.mana!==''){const m=inf(c).cmc||0;if(/Land/.test(typ(c))||(filter.mana==='6'?m<6:m!==+filter.mana))return false}
   if(e.modus==='commander'&&e.commander&&farbId(c).some(f=>!farbId(quellKarte(e.commander.d,e.commander.k)).includes(f)))return false;
@@ -159,7 +189,7 @@ function auffuellen(){
   for(const r of nichtLand)for(const m of kosten(quellKarte(r.d,r.k)).match(/[WUBRG]/g)||[])pips[m]+=r.n;
   if(e.commander)for(const f of farbId(quellKarte(e.commander.d,e.commander.k)))pips[f]+=1;
   const ges=Object.values(pips).reduce((a,b)=>a+b,0);if(!ges)return note('Leg erst ein paar Karten mit Farbe ins Deck.');
-  const art={W:'Plains',U:'Island',B:'Swamp',R:'Mountain',G:'Forest'},v=vorrat();
+  const art={W:'Plains',U:'Island',B:'Swamp',R:'Mountain',G:'Forest'},v=vorrat();if(!e.commander&&e.modus!=='standard')return note('Wähle zuerst deinen Commander.');
   const teile=Object.keys(pips).filter(f=>pips[f]).map(f=>({x:v.find(x=>enName(x.c)===art[f]),f,a:n*pips[f]/ges}));
   const ohne=teile.filter(t=>!t.x).map(t=>FNAME[t.f]);
   const da=teile.filter(t=>t.x);if(!da.length)return note('In deinen Decks gibt es dafür keine Standardländer.');
@@ -176,16 +206,14 @@ function ansehen(x){
   const f=el('div',{className:'dbgross',onclick:()=>f.remove()},...(u?[el('img',{src:u,alt:x.c.name})]:[el('b',{textContent:x.c.name})]),...(u2?[el('img',{src:u2,alt:''})]:[]),el('button',{textContent:'Schließen'}));
   feld.append(f);
 }
-function speichern(){
-  const name=e.name.trim();if(!name)return note('Gib dem Deck zuerst einen Namen.'),feld.querySelector('#dbname').focus();
-  e.name=name;e.stand=Date.now();
-  const l=lesen().filter(x=>x.id!==e.id);l.push(e);schreiben(l);
-  const f=regeln(e),id=e.id;
+function fertig(){
+  e.name=e.name.trim()||freierName(lesen());merken();
+  const f=regeln(e),id=e.id,name=e.name;
   auffrischen();
-  if(f.length){note('Als Entwurf gespeichert: '+f[0]);return malen()}
-  if($('format')){$('format').value=e.modus;try{localStorage.setItem('spieltisch-format',e.modus)}catch(x){}}
-  zu();deckList(id);$('deck').dispatchEvent(new Event('change'));
-  $('msg').textContent=`„${name}“ ist gespeichert und ausgewählt.`;
+  if(!f.length&&$('format')){$('format').value=e.modus==='standard'?'standard':'commander';try{localStorage.setItem('spieltisch-format',$('format').value)}catch(x){}}
+  feld.hidden=true;designOffen='';e=null;document.body.classList.remove('baut');
+  deckList(f.length?$('deck').value:id);$('deck').dispatchEvent(new Event('change'));
+  $('msg').textContent=f.length?`„${name}“ ist als Entwurf gespeichert: ${f[0]}`:`„${name}“ ist gespeichert und ausgewählt.`;
 }
 /* ---------- Teilen: nur Kartennamen, Anzahl, Design-Kennung und Notiz, keine Bilder ---------- */
 const bildId=(c,d,k)=>inf(c).illustration_id||inf(c).card_faces?.[0]?.illustration_id||inf(c).id||d+'~'+k;
@@ -194,7 +222,7 @@ const ab64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.c
 const durch=async(u,strom)=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(strom)).arrayBuffer());
 async function packen(e){
   const z=r=>{const c=quellKarte(r.d,r.k);return[r.n,enName(c),bildId(c,r.d,r.k)]};
-  const u=new TextEncoder().encode(JSON.stringify({i:e.id,n:e.name,m:e.modus,s:e.stand,t:e.notiz||'',c:e.commander?z({...e.commander,n:1}):null,k:e.karten.map(z),b:(e.side||[]).map(z)}));
+  const u=new TextEncoder().encode(JSON.stringify({i:e.id,n:e.name,m:e.modus,s:e.stand,t:e.notiz||'',f:e.frei?1:0,c:e.commander?z({...e.commander,n:1}):null,k:e.karten.map(z),b:(e.side||[]).map(z)}));
   return window.CompressionStream?'SPD1.'+b64(await durch(u,new CompressionStream('deflate-raw'))):'SPD0.'+b64(u);
 }
 async function auspacken(text){
@@ -208,7 +236,7 @@ async function auspacken(text){
   const liste=l=>(Array.isArray(l)?l.slice(0,300):[]).map(hol).filter(Boolean);
   const c=j.c?hol(j.c):null;
   const e={id:/^eigen-[\w-]{1,30}$/.test(j.i)?j.i:'eigen-'+uid(),name:kurz(j.n,40)||'Geteiltes Deck',modus:j.m==='commander'?'commander':'standard',
-    stand:+j.s||Date.now(),notiz:kurz(j.t,3000),commander:c?{d:c.d,k:c.k}:null,karten:liste(j.k),side:liste(j.b)};
+    stand:+j.s||Date.now(),frei:!!j.f,notiz:kurz(j.t,3000),commander:c?{d:c.d,k:c.k}:null,karten:liste(j.k),side:liste(j.b)};
   return{e,fehlt};
 }
 async function einlesen(text){
@@ -224,17 +252,14 @@ async function einlesen(text){
     schreiben([...lesen().filter(x=>x.id!==neues.id),neues]);decks.delete(neues.id);auffrischen();
     if($('format')){$('format').value=neues.modus;try{localStorage.setItem('spieltisch-format',neues.modus)}catch(x){}}
     deckList(neues.id);$('msg').textContent=`„${neues.name}“ ist übernommen.`;
-    if(!feld.hidden){e=structuredClone(neues);formatFragen=false;malen()}
+    if(!feld.hidden){oeffnen(neues.id);malen()}
     return true;
   }catch(x){alert('Übernehmen hat nicht geklappt: '+x.message);return false}
 }
 window.deckEinlesen=einlesen;
 /* speichert, ohne das Fenster zu schließen */
 function sichern(){
-  const name=e.name.trim();if(!name){note('Gib dem Deck zuerst einen Namen.');feld.querySelector('#dbname').focus();return false}
-  const l=lesen(),alt=l.find(x=>x.id===e.id),ohne=x=>JSON.stringify({...x,stand:0});
-  e.name=name;if(!alt||ohne(alt)!==ohne(e))e.stand=Date.now();
-  schreiben([...l.filter(x=>x.id!==e.id),e]);auffrischen();return true;
+  e.name=e.name.trim()||freierName(lesen());merken();auffrischen();return true;
 }
 async function teilen(){
   if(!sichern())return;
@@ -250,6 +275,7 @@ async function teilen(){
   feld.append(f);
 }
 function einfuegen(){
+  merken();
   const t=el('textarea',{id:'dbeingabe',placeholder:'Deck-Link hier einfügen'});
   const f=el('div',{className:'dbgross',id:'dbimport'},el('b',{className:'dbtitel',textContent:'Geteiltes Deck übernehmen'}),t,
     el('button',{id:'dbuebernehmen',className:'main',textContent:'Übernehmen',onclick:async()=>{if(await einlesen(t.value))f.remove()}}),
@@ -258,22 +284,131 @@ function einfuegen(){
 }
 window.deckEinfuegen=einfuegen;
 function loeschen(){
-  if(!confirm(`Dein Deck „${e.name}“ löschen?`))return;
-  schreiben(lesen().filter(x=>x.id!==e.id));decks.delete(e.id);deckList();e=neu();formatFragen=true;malen();
+  if(!confirm(`Dein Deck „${e.name||'Neues Deck'}“ löschen?`))return;
+  schreiben(lesen().filter(x=>x.id!==e.id));decks.delete(e.id);e=null;oeffnen(null);deckList();malen();
+}
+function verwerfen(){
+  if(!confirm('Alle Änderungen seit dem Öffnen verwerfen?'))return;
+  const l=lesen().filter(x=>x.id!==e.id);if(vorher)l.push(vorher);schreiben(l);auffrischen();
+  if(!vorher){e=null;feld.hidden=true;document.body.classList.remove('baut');return deckList()}
+  const id=vorher.id;e=null;oeffnen(id);malen();
+}
+/* ein fertiges Deck als Ausgangspunkt nehmen */
+function ausVorlage(id){
+  const d=decks.get(id);if(!d)return;
+  merken();
+  const ref=c=>({d:id,k:c.k,n:c.n}),cmd=d.json.commander?.[0],std=d.json.modus==='standard';
+  const x={...neu(),name:(d.json.name+' (meins)').slice(0,40),modus:std?'standard':'commander',commander:cmd?{d:id,k:cmd}:null,
+    karten:d.json.karten.filter(c=>c.k!==cmd).map(ref),side:std?(d.json.sideboard||[]).map(ref):[]};
+  x.frei=regeln(x).some(t=>/nicht erlaubt/.test(t));
+  e=x;vorher=null;formatFragen=false;insSide=false;ansicht='liste';menuOffen=false;filter=leerFilter();merken();malen();
+  note('Kopie angelegt. Das Original bleibt, wie es ist.');
 }
 const auswahl=(wert,opts,aendern,id)=>{const s=el('select',{id,onchange:ev=>aendern(ev.target.value)},...opts.map(([v,t])=>el('option',{value:v,textContent:t})));s.value=wert;return s};
+const karteVon=r=>quellKarte(r.d,r.k)||{name:'(Karte fehlt)'};
+const alsX=r=>{const x=vorrat().find(x=>enName(x.c)===enName(karteVon(r)));return x?{...x,d:r.d,k:r.k,c:karteVon(r)}:{d:r.d,k:r.k,c:karteVon(r),varianten:[]}};
+const manaText=c=>kosten(c).replace(/\{([^}]*)\}/g,'$1 ').trim();
+
+/* ---------- „Mein Deck“ als Liste ---------- */
+function deckliste(){
+  const box=el('div',{id:'dbliste'});
+  const reihe=(r,l,ziel)=>{const c=karteVon(r);return el('div',{className:'dbreihe'},
+    el('b',{textContent:r.n+'×'}),
+    el('button',{className:'dbname',onclick:()=>ansehen(alsX(r))},el('span',{textContent:c.name}),el('small',{textContent:manaText(c)})),
+    ...(ziel?[el('button',{title:ziel===e.side?'Eine ins Sideboard':'Eine ins Deck',textContent:'⇄',onclick:()=>{
+      const z=ziel.find(y=>y.d===r.d&&y.k===r.k);z?z.n++:ziel.push({d:r.d,k:r.k,n:1});if(!--r.n)l.splice(l.indexOf(r),1);malen()}})]:[]),
+    el('button',{title:'Eine weniger',textContent:'−',onclick:()=>{if(!--r.n)l.splice(l.indexOf(r),1);malen()}}),
+    el('button',{title:'Eine dazu',textContent:'+',disabled:drin(c)>=grenze(c),onclick:()=>{r.n++;malen()}}))};
+  const sortiert=l=>[...l].sort((a,b)=>artVon(karteVon(a))-artVon(karteVon(b))||(inf(karteVon(a)).cmc||0)-(inf(karteVon(b)).cmc||0)||karteVon(a).name.localeCompare(karteVon(b).name,'de'));
+  if(e.commander){const c=karteVon(e.commander);box.append(el('h3',{className:'dbgruppe',textContent:'Commander'}),
+    el('div',{className:'dbreihe'},el('b',{textContent:'👑'}),el('button',{className:'dbname',onclick:()=>ansehen(alsX(e.commander))},el('span',{textContent:c.name}),el('small',{textContent:manaText(c)})),
+      el('button',{textContent:'✕',title:'Commander wechseln',onclick:()=>{e.commander=null;ansicht='karten';malen()}})))}
+  let art=-1;
+  for(const r of sortiert(e.karten)){const a=artVon(karteVon(r));
+    if(a!==art){art=a;box.append(el('h3',{className:'dbgruppe',textContent:`${ARTEN[a][1]} (${summe(e.karten.filter(y=>artVon(karteVon(y))===a))})`}))}
+    box.append(reihe(r,e.karten,e.modus==='standard'?e.side:null));}
+  if(e.modus==='standard'&&e.side.length){box.append(el('h3',{className:'dbgruppe',textContent:`Sideboard (${summe(e.side)})`}));for(const r of sortiert(e.side))box.append(reihe(r,e.side,e.karten))}
+  if(!e.karten.length&&!e.commander)box.append(el('div',{className:'dbleer',textContent:'Noch keine Karten im Deck.'}));
+  return box;
+}
+
+/* ---------- Tipps und Vorschläge ---------- */
+const ZIEHT=c=>/draws? (a|an|one|two|three|four|x|that many|\d+)?\s*(additional )?cards?/i.test(text(c)||'');
+const ENTFERNT=c=>/(destroy|exile) (up to \w+ )?(target|all|each)|deals? (\d+|x) damage to (any|target|each)|counter target|fights? |target creature gets -|return (up to \w+ )?target .{0,40}owner'?s'? hand/i.test(text(c)||'');
+const UNTERTYPEN=c=>/Creature/.test(typ(c))?(typ(c).split('—')[1]||'').split('//')[0].trim().split(/\s+/).filter(Boolean):[];
+function tipps(v){
+  const std=e.modus==='standard',box=el('div',{id:'dbtipps'});
+  const meine=e.karten.map(r=>({n:r.n,c:karteVon(r)})),nichtLand=meine.filter(x=>!/Land/.test(typ(x.c)));
+  const zahl=f=>meine.reduce((s,x)=>s+(f(x.c)?x.n:0),0),laender=zahl(c=>/Land/.test(typ(c)));
+  const ziel={laender:std?24:37,ziehen:std?4:10,weg:std?6:10,kreaturen:std?20:28};
+  const zeile=(t,hat,soll)=>el('div',{className:'dbtipp '+(hat>=soll?'gut':'wenig')},el('span',{textContent:`${hat>=soll?'✓':'!'} ${t}`}),el('b',{textContent:`${hat} (gut: etwa ${soll})`}));
+  box.append(zeile('Länder',laender,ziel.laender),zeile('Karten ziehen',zahl(ZIEHT),ziel.ziehen),zeile('Entfernen und Kontern',zahl(ENTFERNT),ziel.weg),zeile('Kreaturen',zahl(c=>/Creature/.test(typ(c))),ziel.kreaturen),
+    el('div',{className:'klein',textContent:'Faustregeln, grob aus dem englischen Kartentext gezählt.'}));
+  // Vorschläge
+  const farben=new Set(e.commander?farbId(karteVon(e.commander)):[...nichtLand.flatMap(x=>farbId(x.c))]);
+  const stamm={};for(const x of [...nichtLand,...(e.commander?[{n:4,c:karteVon(e.commander)}]:[])])for(const t of UNTERTYPEN(x.c))stamm[t]=(stamm[t]||0)+x.n;
+  const kurve=[0,0,0,0,0,0,0];for(const x of nichtLand)kurve[Math.min(6,inf(x.c).cmc||0)]+=x.n;
+  const wunsch=std?[0,.11,.25,.23,.19,.13,.09]:[0,.08,.22,.23,.2,.14,.13],ges=Math.max(1,nichtLand.reduce((s,x)=>s+x.n,0));
+  if(!nichtLand.length&&!e.commander){box.append(el('div',{className:'dbleer',textContent:'Vorschläge kommen, sobald ein paar Karten oder ein Commander im Deck sind.'}));return box}
+  const liste=v.filter(x=>!/Land/.test(typ(x.c))&&!drin(x.c)&&(e.frei||erlaubtIn(x.c,e.modus))&&farbId(x.c).every(f=>farben.has(f))&&!(e.commander&&enName(karteVon(e.commander))===enName(x.c))).map(x=>{
+    const c=x.c,gruende=[];let p=0;
+    const t=UNTERTYPEN(c).filter(t=>stamm[t]>=4),erw=Object.keys(stamm).find(t=>stamm[t]>=6&&new RegExp('\\b'+t+'(s)?\\b').test(text(c)||''));
+    if(t.length){p+=4;gruende.push(`Du hast schon viele vom Typ ${window.deTypen?.(t[0])||t[0]}`)}
+    if(erw){p+=4;gruende.push('stärkt deinen Kreaturentyp')}
+    if(zahl(ZIEHT)<ziel.ziehen&&ZIEHT(c)){p+=3;gruende.push('zieht Karten')}
+    if(zahl(ENTFERNT)<ziel.weg&&ENTFERNT(c)){p+=3;gruende.push('entfernt Bedrohungen')}
+    const m=Math.min(6,inf(c).cmc||0);if(kurve[m]/ges<wunsch[m]){p+=2;gruende.push(`Lücke bei ${m===6?'6+':m} Mana`)}
+    p+=Math.max(0,2-(inf(c).edhrec_rank||20000)/4000);
+    return{x,p,gruende};
+  }).filter(y=>y.gruende.length).sort((a,b)=>b.p-a.p).slice(0,12);
+  box.append(el('h3',{className:'dbgruppe',textContent:'Passt gut dazu'}),
+    el('div',{className:'dbraster'},...liste.map(({x,gruende})=>{const u=bildUrl(x);return el('div',{className:'dbkarte'},
+      el('button',{className:'dbbild',title:x.c.name,onclick:()=>ansehen(x)},...(u?[el('img',{src:u,alt:x.c.name,loading:'lazy'})]:[el('span',{textContent:x.c.name})])),
+      el('small',{textContent:gruende.slice(0,2).join(', ')}),
+      el('div',{className:'dbzeile'},el('button',{textContent:'+ ins Deck',onclick:()=>{insSide=false;x.varianten.length>1?designs(x):dazu(x)}})))})));
+  if(!liste.length)box.append(el('div',{className:'dbleer',textContent:'Gerade nichts Passendes in deinen Karten.'}));
+  return box;
+}
+
+/* ---------- Probehand ---------- */
+function probehand(){
+  const stapel=[];for(const r of e.karten)for(let i=0;i<r.n;i++)stapel.push(r);
+  if(stapel.length<7)return note('Dafür braucht das Deck mindestens 7 Karten.');
+  let rest=[],hand=[];
+  const mischen=()=>{rest=[...stapel];for(let i=rest.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[rest[i],rest[j]]=[rest[j],rest[i]]}hand=rest.splice(0,7)};
+  const f=el('div',{className:'dbgross',id:'dbhand'});
+  const zeig=()=>f.replaceChildren(el('b',{className:'dbtitel',textContent:`Probehand: ${hand.length} Karten, davon ${hand.filter(r=>/Land/.test(typ(karteVon(r)))).length} Länder`}),
+    el('div',{className:'dbraster'},...hand.map(r=>{const u=bildUrl(r);return el('button',{className:'dbbild',onclick:()=>ansehen(alsX(r))},...(u?[el('img',{src:u,alt:karteVon(r).name})]:[el('span',{textContent:karteVon(r).name})]))})),
+    el('div',{className:'dbknoepfe'},el('button',{id:'dbneu',textContent:'🔀 Neue Hand',onclick:()=>{mischen();zeig()}}),el('button',{id:'dbzieh',textContent:'+1 ziehen',disabled:!rest.length,onclick:()=>{hand.push(rest.shift());zeig()}}),el('button',{id:'dbhandzu',className:'main',textContent:'Schließen',onclick:()=>f.remove()})));
+  mischen();zeig();feld.append(f);
+}
+/* Deck direkt gegen einen Roboter ausprobieren */
+function gegenRoboter(){
+  const f=regeln(e);if(f.length)return note('Noch nicht spielbereit: '+f[0]);
+  const id=e.id;fertig();
+  if(!$('name').value.trim())$('name').value='Ich';
+  $('create').click();
+  let n=0;const t=setInterval(()=>{
+    if(++n>40)return clearInterval(t);
+    if(!S?.code||!$('robo'))return;
+    clearInterval(t);$('robo').click();
+    const w=$('botdeck');if(w){const andere=[...w.options].filter(o=>o.value!==id);if(andere.length)w.value=andere[Math.random()*andere.length|0].value}
+    $('bot-klug')?.click();setTimeout(close,1500);
+  },300);
+}
+
 function malen(){
   if(!e)return;
-  const scroll=feld.querySelector('#dbkarten')?.scrollTop||0,oben=feld.scrollTop,fokus=document.activeElement?.id;
-  const std=e.modus==='standard',f=regeln(e),v=vorrat();
-  const gespeichert=lesen();
+  merken();
+  const alt=feld.querySelector('#dbinhalt'),scroll=alt&&alt.dataset.a===ansicht?alt.scrollTop:0,fokus=document.activeElement?.id;
+  const std=e.modus==='standard',f=regeln(e),v=vorrat(),gespeichert=lesen(),da=gespeichert.some(x=>x.id===e.id);
   const cmdK=e.commander&&quellKarte(e.commander.d,e.commander.k);
-  const stand=std?`${summe(e.karten)} / 60${e.side.length?` · Sideboard ${summe(e.side)}/15`:''}`:`${summe(e.karten)+(cmdK?1:0)} / 100`;
-  const kurve=[0,1,2,3,4,5,6].map(i=>e.karten.reduce((s,r)=>{const c=quellKarte(r.d,r.k);if(!c||/Land/.test(typ(c)))return s;const m=Math.min(6,inf(c).cmc||0);return m===i?s+r.n:s},0));
-  const gcZahl=[...e.karten,...(e.side||[]),...(e.commander?[{...e.commander,n:1}]:[])].reduce((s,r)=>s+(istGC(quellKarte(r.d,r.k)||{})?r.n:0),0);
-  const max=Math.max(1,...kurve),laender=e.karten.reduce((s,r)=>s+(/Land/.test(typ(quellKarte(r.d,r.k)||{}))?r.n:0),0);
-  const suche=el('input',{id:'dbsuche',type:'search',placeholder:'Suchen: Name, Typ, Text',value:filter.text,oninput:ev=>{filter.text=ev.target.value;raster()}});
-  const karten=el('div',{id:'dbkarten'});
+  const zahlJetzt=()=>std?`${summe(e.karten)} / 60${e.side.length?` · Sideboard ${summe(e.side)}/15`:''}`:`${summe(e.karten)+(cmdK?1:0)} / 100`;
+  const kurve=[0,1,2,3,4,5,6].map(i=>e.karten.reduce((s,r)=>{const c=karteVon(r);if(/Land/.test(typ(c)))return s;return Math.min(6,inf(c).cmc||0)===i?s+r.n:s},0));
+  const gcZahl=[...e.karten,...(e.side||[]),...(e.commander?[{...e.commander,n:1}]:[])].reduce((s,r)=>s+(istGC(karteVon(r))?r.n:0),0);
+  const max=Math.max(1,...kurve),laender=e.karten.reduce((s,r)=>s+(/Land/.test(typ(karteVon(r)))?r.n:0),0);
+  const inhalt=el('div',{id:'dbinhalt'});inhalt.dataset.a=ansicht;
+  const karten=el('div',{id:'dbkarten',className:'dbraster'});
   function raster(){
     let l=v.filter(passt);
     if(e.modus==='commander'&&!e.commander)l=l.filter(x=>darfCommander(x.c));
@@ -283,72 +418,94 @@ function malen(){
     const gruppe=x=>sortierung==='art'?ARTEN[artVon(x.c)][1]:sortierung==='farbe'?['Weiß','Blau','Schwarz','Rot','Grün','Mehrfarbig','Farblos'][farbRang(x.c)]:'';
     const kacheln=l.map(x=>{
       const n=drin(x.c),waehlen=e.modus==='commander'&&!e.commander;
-      const tippen=()=>{if(!waehlen&&x.varianten.length>1)return designs(x);if(waehlen){e.commander={d:x.d,k:x.k};e.karten=e.karten.filter(r=>enName(quellKarte(r.d,r.k))!==enName(x.c));filter=leerFilter();malen()}else dazu(x)};
+      const tippen=()=>{if(waehlen){e.commander={d:x.d,k:x.k};e.karten=e.karten.filter(r=>enName(karteVon(r))!==enName(x.c));filter=leerFilter();return malen()}if(x.varianten.length>1)return designs(x);dazu(x)};
       const u=bildUrl(x);
       return el('div',{className:'dbkarte'+(n?' drin':'')+(!waehlen&&n>=grenze(x.c)?' voll':'')+(istGC(x.c)?' gc':'')},
         el('button',{className:'dbbild',title:x.c.name,onclick:tippen},...(u?[el('img',{src:u,alt:x.c.name,loading:'lazy'})]:[el('span',{textContent:x.c.name})])),
         ...(n?[el('b',{className:'dbzahl',textContent:n+'×'})]:[]),
         ...(istGC(x.c)?[el('span',{className:'dbgc',title:'Game Changer',textContent:'⭐ Game Changer'})]:[]),
         ...(x.varianten.length>1?[el('span',{className:'dbmehr',textContent:`🎨 ${x.varianten.length} Designs`})]:[]),
+        ...(erlaubtIn(x.c,e.modus)?[]:[el('span',{className:'dbverbot',textContent:'nicht erlaubt'})]),
         el('div',{className:'dbzeile'},
           el('button',{textContent:'−',disabled:!n,title:'Eine weniger',onclick:()=>raus(x)}),
           el('button',{textContent:'🔍',title:'Groß ansehen',onclick:()=>ansehen(x)}),
           el('button',{textContent:'+',disabled:waehlen?false:n>=grenze(x.c)&&x.varianten.length<2,title:'Eine dazu',onclick:tippen})));
     });
-    let vorher='';
+    let letzte='';
     karten.replaceChildren(...l.flatMap((x,i)=>{
-      const g=gruppe(x);if(!g||g===vorher)return[kacheln[i]];vorher=g;
-      const meine=l.filter(y=>gruppe(y)===g).reduce((s,y)=>s+drin(y.c),0);
-      return[el('h3',{className:'dbgruppe',textContent:`${g} (${meine} im Deck)`}),kacheln[i]];
+      const g=gruppe(x);if(!g||g===letzte)return[kacheln[i]];letzte=g;
+      return[el('h3',{className:'dbgruppe',textContent:g}),kacheln[i]];
     }));
     if(!l.length)karten.append(el('div',{className:'dbleer',textContent:'Keine Karte passt zu dieser Suche.'}));
   }
+  const reiter=(a,t)=>el('button',{id:'dbreiter-'+a,className:ansicht===a?'an':'',textContent:t,onclick:()=>{ansicht=a;malen()}});
+  const filterZahl=filter.farben.length+(filter.typ?1:0)+(filter.mana!==''?1:0);
+  const menu=el('div',{id:'dbmenu'},
+    auswahl(da?e.id:'',[['','➕ Neues Deck'],...gespeichert.map(x=>[x.id,`${x.name} · ${x.modus==='standard'?'Standard':'Commander'}${regeln(x).length?' (Entwurf)':''}`])],
+      id=>{merken();oeffnen(id);malen()},'dbwahl'),
+    auswahl(e.modus,[['standard','Standard (60)'],['commander','Commander (100)']],m=>{e.modus=m;if(m==='standard'&&e.commander){e.karten.push({...e.commander,n:1});e.commander=null}if(m==='commander'){e.karten.push(...e.side);e.side=[];insSide=false}menuOffen=false;malen()},'dbmodus'),
+    auswahl('',[['','📋 Fertiges Deck als Vorlage …'],...quellen().map(d=>[d.id,d.json.name])],ausVorlage,'dbvorlage'),
+    el('button',{id:'dbteilenknopf',textContent:'📤 Teilen',onclick:teilen}),
+    el('button',{id:'dbholen',textContent:'📥 Geteiltes einfügen',onclick:einfuegen}),
+    ...(da?[el('button',{id:'dbkopie',textContent:'⧉ Deck kopieren',onclick:()=>{e={...structuredClone(e),id:'eigen-'+uid(),name:(e.name.trim()+' Kopie').slice(0,40)};vorher=null;menuOffen=false;malen();note('Kopie angelegt.')}}),
+      el('button',{id:'dbverwerfen',textContent:'↩ Änderungen verwerfen',onclick:verwerfen}),
+      el('button',{id:'dbweg',textContent:'🗑 Deck löschen',onclick:loeschen})]:[]),
+    el('label',{className:'dbhaus'},el('input',{type:'checkbox',id:'dbfrei',checked:!!e.frei,onchange:ev=>{e.frei=ev.target.checked;malen()}}),'Hausregel: auch Karten, die im Format nicht erlaubt sind'),
+    el('details',{id:'dbnotizen',open:notizOffen,ontoggle:ev=>notizOffen=ev.target.open},el('summary',{textContent:`📝 Notizen${e.notiz?' ✓':''}`}),
+      el('textarea',{id:'dbnotiz',maxLength:3000,placeholder:'Spielweise, Ideen, Karten zum Testen …',value:e.notiz||'',oninput:ev=>{e.notiz=ev.target.value;merken()}})));
+  menu.hidden=!menuOffen;
+  const filterfeld=el('div',{id:'dbfilter'},
+    el('span',{className:'dbfarben'},...FARBEN.map(([f,t,farbe])=>el('button',{id:'dbf-'+f,title:t,ariaLabel:t,ariaPressed:filter.farben.includes(f),className:'dbfarbe'+(filter.farben.includes(f)?' an':''),style:'--f:'+farbe,textContent:filter.farben.includes(f)?'✓':f==='C'?'◇':'',
+      onclick:()=>{filter.farben=filter.farben.includes(f)?filter.farben.filter(x=>x!==f):[...filter.farben,f];malen()}}))),
+    el('small',{textContent:filter.farben.length?`Nur ${FARBEN.filter(x=>filter.farben.includes(x[0])).map(x=>x[1]).join(' + ')}`:'Farben antippen, auch mehrere'}),
+    auswahl(sortierung,[['art','Sortiert: Kartenart'],['kosten','Sortiert: Kosten'],['farbe','Sortiert: Farbe'],['name','Sortiert: Name']],x=>{sortierung=x;try{localStorage.setItem('spieltisch-sortierung',x)}catch(y){}malen()},'dbsort'),
+    auswahl(filter.typ,[['','Alle Typen'],['Creature','Kreaturen'],['Land','Länder'],['Instant|Sorcery','Spontan/Hexerei'],['Artifact','Artefakte'],['Enchantment','Verzauberungen'],['Planeswalker','Planeswalker']],x=>{filter.typ=x;malen()},'dbtyp'),
+    auswahl(filter.mana,[['','Alle Kosten'],...[0,1,2,3,4,5].map(i=>[String(i),i+' Mana']),['6','6+ Mana']],x=>{filter.mana=x;malen()},'dbmana'),
+    ...(filterZahl?[el('button',{id:'dbfilterweg',textContent:'✕ Filter löschen',onclick:()=>{filter={...leerFilter(),text:filter.text};malen()}})]:[]));
+  filterfeld.hidden=!filterOffen;
+  const imDeck=summe(e.karten)+(cmdK?1:0);
   feld.replaceChildren(
     el('div',{className:'dbkopf'},
-      el('button',{id:'dbzu',textContent:'← Zurück',onclick:zu}),
-      auswahl(gespeichert.some(x=>x.id===e.id)?e.id:'',[['','➕ Neues Deck'],...gespeichert.map(x=>[x.id,`${x.name} · ${x.modus==='standard'?'Standard':'Commander'}${regeln(x).length?' (Entwurf)':''}`])],
-        id=>{e=id?structuredClone(lesen().find(x=>x.id===id)):neu();formatFragen=!id;insSide=false;malen()},'dbwahl'),
-      el('input',{id:'dbname',placeholder:'Name des Decks',maxLength:40,value:e.name,oninput:ev=>e.name=ev.target.value}),
-      auswahl(e.modus,[['standard','Standard (60)'],['commander','Commander (100)']],m=>{e.modus=m;if(m==='standard'&&e.commander){e.karten.push({...e.commander,n:1});e.commander=null}if(m==='commander'){e.karten.push(...e.side);e.side=[];insSide=false}malen()},'dbmodus'),
-      el('button',{id:'dbspeichern',className:'main',textContent:'Speichern',onclick:speichern}),
-      el('button',{id:'dbteilenknopf',textContent:'📤 Teilen',onclick:teilen}),
-      el('button',{id:'dbholen',textContent:'📥 Einfügen',title:'Geteiltes Deck übernehmen',onclick:einfuegen}),
-      ...(gespeichert.some(x=>x.id===e.id)?[el('button',{id:'dbkopie',textContent:'Kopie',onclick:()=>{e={...structuredClone(e),id:'eigen-'+uid(),name:(e.name+' Kopie').slice(0,40)};speichern()}}),
-        el('button',{id:'dbweg',textContent:'🗑',title:'Deck löschen',onclick:loeschen})]:[])),
+      el('button',{id:'dbzu',textContent:'←',title:'Zurück (wird gespeichert)',onclick:zu}),
+      el('input',{id:'dbname',placeholder:'Name des Decks',maxLength:40,value:e.name,oninput:ev=>{e.name=ev.target.value;merken()}}),
+      el('button',{id:'dbspeichern',className:'main',textContent:'✓ Fertig',onclick:fertig}),
+      el('button',{id:'dbmehrknopf',className:menuOffen?'an':'',textContent:'⋯',title:'Mehr',onclick:()=>{menuOffen=!menuOffen;malen()}})),
+    menu,
     el('div',{className:'dbstand'},
-      el('b',{id:'dbzahl',textContent:stand}),
-      el('span',{className:f.length?'dbfehlt':'dbok',textContent:f.length?f[0]+(f.length>1?` (+${f.length-1})`:''):'✓ spielbereit'}),
+      el('b',{id:'dbzahl',textContent:zahlJetzt()}),
+      el('span',{className:f.length?'dbfehlt':'dbok',textContent:f.length?f[0]+(f.length>1?` (+${f.length-1})`:''):e.frei?'✓ spielbereit (Hausregel)':'✓ spielbereit'}),
       el('span',{textContent:`Länder ${laender}`}),
-      ...(gcZahl?[el('span',{id:'dbgczahl',title:'Commander: ab einem Game Changer mindestens Stufe 3, mehr als drei erst ab Stufe 4',textContent:`⭐ ${gcZahl} Game Changer`})]:[]),
-      el('span',{className:'dbkurve',title:'Manakurve 0 bis 6+'},...kurve.map((n,i)=>el('i',{title:`${i===6?'6+':i} Mana: ${n}`},el('u',{style:`height:${Math.round(n/max*24)}px`}),el('s',{textContent:i===6?'6+':i})))),
-      el('button',{id:'dblaender',textContent:'Länder auffüllen',onclick:auffuellen}),
-      ...(cmdK?[el('button',{id:'dbcmd',textContent:`👑 ${cmdK.name} ✕`,title:'Commander wechseln',onclick:()=>{e.commander=null;malen()}})]:[])),
-    el('details',{id:'dbnotizen',open:notizOffen,ontoggle:ev=>notizOffen=ev.target.open},el('summary',{textContent:`📝 Notizen${e.notiz?' ✓':''}`}),
-      el('textarea',{id:'dbnotiz',maxLength:3000,placeholder:'Spielweise, Ideen, Karten zum Testen …',value:e.notiz||'',oninput:ev=>e.notiz=ev.target.value})),
-    el('div',{className:'dbfilter'},suche,
-      el('span',{className:'dbfarben'},...FARBEN.map(([f,t,farbe])=>el('button',{id:'dbf-'+f,title:t,ariaLabel:t,className:'dbfarbe'+(filter.farben.includes(f)?' an':''),style:'--f:'+farbe,textContent:f==='C'?'◇':'',
-        onclick:()=>{filter.farben=filter.farben.includes(f)?filter.farben.filter(x=>x!==f):[...filter.farben,f];malen()}}))),
-      auswahl(sortierung,[['art','Sortiert: Kartenart'],['kosten','Sortiert: Kosten'],['farbe','Sortiert: Farbe'],['name','Sortiert: Name']],x=>{sortierung=x;try{localStorage.setItem('spieltisch-sortierung',x)}catch(y){}malen()},'dbsort'),
-      auswahl(filter.typ,[['','Alle Typen'],['Creature','Kreaturen'],['Land','Länder'],['Instant|Sorcery','Spontan/Hexerei'],['Artifact','Artefakte'],['Enchantment','Verzauberungen'],['Planeswalker','Planeswalker']],x=>{filter.typ=x;malen()},'dbtyp'),
-      auswahl(filter.mana,[['','Alle Kosten'],...[0,1,2,3,4,5].map(i=>[String(i),i+' Mana']),['6','6+ Mana']],x=>{filter.mana=x;malen()},'dbmana'),
-      el('button',{id:'dbmeine',className:nurMeine?'an':'',textContent:'Nur mein Deck',onclick:()=>{nurMeine=!nurMeine;malen()}}),
-      ...(std?[el('button',{id:'dbside',className:insSide?'an':'',textContent:insSide?'➕ ins Sideboard':'➕ ins Deck',onclick:()=>{insSide=!insSide;malen()}})]:[])),
+      ...(gcZahl?[el('span',{id:'dbgczahl',title:'Commander: ab einem Game Changer mindestens Stufe 3, mehr als drei erst ab Stufe 4',textContent:`⭐ ${gcZahl}`})]:[]),
+      el('span',{className:'dbkurve',title:'Manakurve 0 bis 6+'},...kurve.map((n,i)=>el('i',{title:`${i===6?'6+':i} Mana: ${n}`},el('u',{style:`height:${Math.round(n/max*20)}px`}),el('s',{textContent:i===6?'6+':i}))))),
+    el('div',{className:'dbreiter'},reiter('karten','Karten'),reiter('liste',`Mein Deck (${imDeck})`),reiter('tipps','💡 Tipps'),
+      el('button',{id:'dblaender',textContent:'+ Länder',title:'Länder auffüllen',onclick:auffuellen}),
+      el('button',{id:'dbprobe',textContent:'🃏 Probehand',onclick:probehand}),
+      el('button',{id:'dbrobo',textContent:'🤖 Testen',title:'Gegen einen Roboter spielen',onclick:gegenRoboter})),
+    ...(ansicht==='karten'?[el('div',{className:'dbsuchzeile'},
+      el('input',{id:'dbsuche',type:'search',placeholder:'Suchen: Name, Typ, Text',value:filter.text,oninput:ev=>{filter.text=ev.target.value;raster()}}),
+      el('button',{id:'dbfilterknopf',className:filterOffen||filterZahl?'an':'',textContent:`Filter${filterZahl?` (${filterZahl})`:''} ${filterOffen?'▴':'▾'}`,onclick:()=>{filterOffen=!filterOffen;malen()}}),
+      ...(std?[el('button',{id:'dbside',className:insSide?'an':'',textContent:insSide?'➕ Sideboard':'➕ Deck',onclick:()=>{insSide=!insSide;malen()}})]:[])),
+      filterfeld]:[]),
     ...(e.modus==='commander'&&!e.commander?[el('div',{className:'dbhinweis',textContent:'Wähle zuerst deinen Commander (legendäre Kreatur).'})]:[]),
-    karten);
+    inhalt);
   if(formatFragen)feld.append(el('div',{className:'dbgross',id:'dbformat'},
     el('b',{className:'dbtitel',textContent:'Für welches Format ist das Deck?'}),
     ...[['standard','Standard','60 Karten, höchstens 4 gleiche, Sideboard bis 15'],['commander','Commander','100 Karten, jede nur einmal, mit Commander']].map(([m,t,u])=>
       el('button',{id:'dbformat-'+m,className:'main',onclick:()=>{formatFragen=false;e.modus=m;malen()}},el('b',{textContent:t}),el('small',{textContent:u}))),
+    el('label',{},auswahl('',[['','📋 Oder: fertiges Deck als Vorlage …'],...quellen().map(d=>[d.id,d.json.name])],ausVorlage,'dbvorlage2')),
     el('button',{textContent:'Abbrechen',onclick:zu})));
-  raster();if(designOffen){const x=v.find(x=>enName(x.c)===designOffen);if(x)designs(x)}karten.scrollTop=scroll;feld.scrollTop=oben;
+  if(ansicht==='karten'){raster();inhalt.append(karten)}else inhalt.append(ansicht==='liste'?deckliste():tipps(v));
+  if(designOffen){const x=v.find(x=>enName(x.c)===designOffen);if(x)designs(x)}
+  inhalt.scrollTop=scroll;
   if(fokus==='dbname')feld.querySelector('#dbname').focus();
 }
-window.deckBauenFenster=()=>{
+window.deckBauenFenster=id=>{
   if(!quellen().length){$('msg').textContent='Lade zuerst mindestens eine Deckdatei.';return}
   const d=decks.get($('deck').value);
-  e=d?.eigen?structuredClone(lesen().find(x=>x.id===d.id)):neu();formatFragen=!d?.eigen;insSide=false;nurMeine=false;filter=leerFilter();
+  oeffnen(typeof id==='string'?id:d?.eigen?d.id:null);
   feld.hidden=false;document.body.classList.add('baut');malen();
 };
+window.eigeneEntwuerfe=()=>lesen().map(x=>({id:x.id,name:x.name,grund:regeln(x)[0]})).filter(x=>x.grund);
 
 /* ---------- einhängen ---------- */
 const altListe=deckList;
@@ -398,17 +555,45 @@ if(weg){const alt=weg.onclick;weg.onclick=async function(ev){
 }}
 
 document.head.append(el('style',{textContent:`
+#deckbau{overflow:hidden!important}
+.dbkopf{flex-wrap:nowrap!important}#deckbau .dbkopf #dbname{flex:1 1 0;min-width:0}
+#deckbau .dbkopf button{flex:none;padding:0 12px}
+#dbmenu{display:flex;flex-direction:column;gap:6px;flex:0 1 auto;overflow:auto;max-height:60dvh;background:#17181d;border-radius:12px;padding:8px}
+#dbmenu[hidden],#deckbau #dbfilter[hidden]{display:none}
+#deckbau #dbmenu>button,#deckbau #dbmenu>select{width:100%;flex:none}
+.dbhaus{display:flex;align-items:center;gap:8px;font-size:13px;min-height:36px}
+#deckbau .dbhaus input{width:20px;height:20px;min-height:0;flex:none}
+.dbreiter{display:flex;flex-wrap:wrap;gap:4px;flex:none}
+#deckbau .dbreiter button{flex:1 0 auto;padding:0 9px;font-size:13px;white-space:nowrap}
+.dbsuchzeile{display:flex;gap:6px;flex:none}#deckbau .dbsuchzeile #dbsuche{flex:1 1 0;min-width:0}
+#deckbau .dbsuchzeile button{flex:none;padding:0 9px}
+#dbfilter{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:none}#dbfilter small{color:#bbb;font-size:12px}
+#dbinhalt{flex:1 1 0;min-height:0;overflow:auto;padding-bottom:12px}
+.dbraster{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;align-content:start}
+.dbverbot{position:absolute;left:3px;top:24px;background:#ff453a;color:#fff;border-radius:8px;padding:1px 5px;font-size:10px;pointer-events:none}
+.dbreihe{display:flex;gap:4px;align-items:center;padding:3px 0;border-bottom:1px solid #ffffff14}
+.dbreihe>b{width:28px;flex:none;text-align:right}
+#deckbau .dbreihe button{flex:none;min-width:38px;padding:0 8px}
+#deckbau .dbreihe button.dbname{flex:1;min-width:0;display:flex;justify-content:space-between;gap:8px;align-items:center;background:none;text-align:left}
+.dbname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dbname small{color:#aaa;flex:none}
+.dbtipp{display:flex;justify-content:space-between;gap:8px;padding:6px 2px;border-bottom:1px solid #ffffff14;font-size:14px}
+.dbtipp.gut span{color:#30d158}.dbtipp.wenig span{color:#ffd60a}
+#dbtipps .dbkarte small{font-size:11px;color:#bbb;min-height:28px;line-height:1.25}
+#dbhand{background:#0d0e12!important;padding-top:calc(16px + env(safe-area-inset-top));overflow:auto;flex-direction:column;flex-wrap:nowrap;justify-content:flex-start}
+#dbhand>*{flex:none}#dbhand .dbraster{width:min(560px,100%);grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+.dbknoepfe{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.dbkarte.voll .dbbild{opacity:.75!important}
+@media (max-height:500px){.dbkurve{display:none!important}#deckbau{gap:4px!important}#deckbau button,#deckbau select,#deckbau input{min-height:34px!important}.dbraster{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}}
+
 #deckbau{position:fixed;inset:0;z-index:60;background:#0d0e12;display:flex;flex-direction:column;gap:6px;padding:calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));overflow:auto}
 #deckbau[hidden]{display:none}
 #deckbau button,#deckbau select,#deckbau input{min-height:38px;font-size:14px;margin:0;width:auto}
 #deckbau input,#deckbau select{background:#1c1c1e;color:#fff;border:1px solid #ffffff30;border-radius:10px;padding:4px 8px;font-size:16px}
 #deckbau button.an{background:#0a84ff}
 .dbkopf,.dbstand,.dbfilter{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:none}
-#dbname{flex:1 1 140px}#dbsuche{flex:1 1 160px}#dbwahl{max-width:46vw}
 .dbfehlt{color:#ffd60a}.dbok{color:#30d158}.dbhinweis{color:#ffd60a;flex:none}
 .dbkurve{display:inline-flex;gap:3px;align-items:flex-end}.dbkurve i{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font-style:normal;width:14px}
 .dbkurve u{display:block;width:10px;background:#0a84ff;border-radius:2px 2px 0 0}.dbkurve s{text-decoration:none;font-size:10px;color:#999}
-#dbkarten{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;align-content:start;overflow:auto;flex:1 0 260px;min-height:0;padding-bottom:12px}
 .dbkarte{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0}
 #deckbau .dbbild{padding:0;background:#222;border:2px solid transparent;border-radius:8px;aspect-ratio:63/88;width:100%;overflow:hidden;min-height:0}
 .dbbild img{width:100%;height:100%;object-fit:cover;display:block}
@@ -440,6 +625,5 @@ document.head.append(el('style',{textContent:`
 .dbleer{grid-column:1/-1;color:#999;padding:20px}
 .dbgross{position:fixed;inset:0;z-index:61;background:#000d;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;align-content:center;padding:16px}
 .dbgross img{max-height:80dvh;max-width:92vw;border-radius:14px}
-@media (max-height:500px){#dbkarten{flex-basis:200px;grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}}
 `}));
 })();
