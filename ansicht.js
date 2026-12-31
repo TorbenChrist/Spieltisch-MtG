@@ -33,7 +33,7 @@ window.gegnerAblagen=()=>{
     };
     const lib=feld('Bibliothek',null,null,s.lib);lib.classList.toggle('stapel',s.lib>0);
     const rail=el('div',{className:'rail'},
-      feld('Komm.',s.cz,s.cz[0],s.cz.length,s.cz[0]?.steuer?`+${s.cz[0].steuer} Mana`:''),lib,
+      ...(s.cz.length||!document.body.classList.contains('standard')?[feld('Komm.',s.cz,s.cz[0],s.cz.length,s.cz[0]?.steuer?`+${s.cz[0].steuer} Mana`:'')]:[]),lib,
       feld('Friedhof',s.grave,s.grave.at(-1),s.grave.length),feld('Exil',s.exile,s.exile.at(-1),s.exile.length));
     mat.append(rail);seat.classList.add('mitablage');masse(rail,seat,false);
   }

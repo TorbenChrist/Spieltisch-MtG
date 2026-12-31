@@ -13,8 +13,26 @@ render=function(){
     if(S.verteidigung&&!da(S.verteidigung.von)){S.verteidigung=null;close()}}
   altZeigen();
 };
-if(window.BOT)return gehirn();
+if(window.BOT){direktLeitung();return gehirn()}
 window.deckHolen=()=>[...decks.values()];
+
+/* ---------- Leitung zum Gastgeber ohne Netz ----------
+   Der Roboter läuft auf demselben Gerät. Über WebRTC findet sich ein Gerät im Mobilfunk oft selbst nicht,
+   deshalb bekommt das Roboter-Fenster statt PeerJS eine direkte Leitung in das Gastgeber-Fenster. */
+function direktLeitung(){
+  const seite=win=>({win,open:true,h:{},
+    on(art,f){(this.h[art]||=[]).push(f)},
+    send(m){const text=JSON.stringify(m),o=this.gegen;o.win.setTimeout(()=>{if(o.open)o.h.data?.forEach(f=>f(o.win.JSON.parse(text)))},0)},
+    close(){if(!this.open)return;for(const s of [this,this.gegen]){s.open=false;s.win.setTimeout(()=>s.h.close?.forEach(f=>f()),0)}}});
+  window.Peer=class{
+    constructor(){this.h={};setTimeout(()=>this.h.open?.(),0)}
+    on(art,f){this.h[art]=f}
+    connect(){const hier=seite(window),dort=seite(window.parent);hier.gegen=dort;dort.gegen=hier;this.leitung=hier;
+      window.parent.welcome(dort);setTimeout(()=>hier.h.open?.forEach(f=>f()),0);return hier}
+    reconnect(){}
+    destroy(){this.destroyed=true;this.leitung?.close()}
+  };
+}
 
 /* ---------- beim Gastgeber: Roboter hinzufügen und entfernen ---------- */
 const fenster=new Map();
