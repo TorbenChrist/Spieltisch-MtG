@@ -235,11 +235,13 @@ function verrechnen(an,r){
   for(const [k,x] of r.kmd){const key=v.von+'|'+k;S.cdmg[key]={name:x.name,n:(S.cdmg[key]?.n||0)+x.n}}
   if(r.toxisch){S.poison=(S.poison||0)+r.toxisch;say(`hat ${S.poison} Giftmarken.`)}
   for(const b of an.flatMap(a=>a.blocker))if(r.minus.has(b.id)&&!r.tot.has(b.id)){const c=Z().field.find(x=>x.id===b.id);if(c)c.marken=(c.marken||0)-r.minus.get(b.id)}
+  const block=an.flatMap(a=>a.blocker.map(b=>[a.id,b.id]));
+  try{window.blockZeigen?.(v.von,S.pid,block)}catch(e){console.warn('block',e)} // vor dem Sterben, solange die Karten noch liegen
   const tote=an.flatMap(a=>a.blocker).filter(b=>r.tot.has(b.id));
   for(const b of tote){const c=Z().field.find(x=>x.id===b.id);if(c)sterben(c)}
   if(r.tot.size)rost();
   undo=[];
-  send({t:'kampf',a:'ergebnis',gestorben:r.tot.size>0,id:v.id,von:S.pid,ziel:v.von,tot:an.filter(a=>r.tot.has(a.id)).map(a=>a.id),durch:[...r.durch],leben:r.lebenAn,minus:an.filter(a=>r.minus.has(a.id)&&!r.tot.has(a.id)).map(a=>({id:a.id,n:r.minus.get(a.id)}))});
+  send({t:'kampf',a:'ergebnis',block,gestorben:r.tot.size>0,id:v.id,von:S.pid,ziel:v.von,tot:an.filter(a=>r.tot.has(a.id)).map(a=>a.id),durch:[...r.durch],leben:r.lebenAn,minus:an.filter(a=>r.minus.has(a.id)&&!r.tot.has(a.id)).map(a=>({id:a.id,n:r.minus.get(a.id)}))});
   say(`rechnet den Kampf ab: ${r.spieler} Schaden, jetzt ${S.life} Leben.`);
   const aus=(S.poison||0)>=10||S.life<=0||Object.values(S.cdmg).some(x=>x.n>=21);
   

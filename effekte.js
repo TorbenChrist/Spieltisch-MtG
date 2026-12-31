@@ -148,6 +148,7 @@ function ergebnis(m){
   let summe=0;
   k.angreifer.slice(0,20).forEach((a,i)=>{
     const e=karte(k.von,a.id);if(!e)return;
+    if((m.block||[]).some(b=>String(b?.[0])===a.id)&&!durch.has(a.id))return; // geblockt: der Zusammenstoß läuft in paket2
     const hat=x=>a.kw.includes(x),flug=hat('Flying'),erst=hat('First strike')||hat('Double strike'),dauer=erst?420:620,warte=(erst?0:120)+Math.min(i,10)*55;
     const trifft={x:ziel.x+zz(-30,30),y:ziel.y+zz(-10,10)};
     stoss(e,trifft,{flug,dauer,warte});if(hat('Double strike'))stoss(e,trifft,{flug,dauer,warte:warte+dauer*.7});

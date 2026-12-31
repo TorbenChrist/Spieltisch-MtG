@@ -46,6 +46,8 @@ function angriffZeigen(m){
 }
 const altCommon=common;
 common=function(m){
+  // vor dem Verrechnen beim Angreifer: danach ist eine gestorbene Kreatur schon vom Feld
+  if(m.t==='kampf'&&m.a==='ergebnis'&&str(m.von,12)!==S.pid)try{blockZeigen(str(m.ziel,12),str(m.von,12),(Array.isArray(m.block)?m.block:[]).slice(0,40).map(b=>[str(b?.[0],12),str(b?.[1],12)]))}catch(e){merke(e)}
   altCommon.apply(this,arguments);
   if(m.t==='kampf'&&m.a==='angriff')try{angriffZeigen(m);setTimeout(()=>pfeile(str(m.von,12),str(m.ziel,12),(m.angreifer||[]).map(x=>str(x.id,12))),50)}catch(e){merke(e)}
   if(m.t==='log')sammle(str(m.text,200));
@@ -58,18 +60,71 @@ send=function(m){
 /* ein Pfeil von jeder angreifenden Karte zum Verteidiger */
 const sitz=pid=>pid===S.pid?$('mine'):document.querySelector(`#opps .seat[data-pid="${CSS.escape(pid)}"]`);
 function pfeile(von,ziel,ids){
-  const vom=sitz(von),nach=sitz(ziel)?.getBoundingClientRect();
-  if(!vom||!nach||!ids.length)return;
-  const x2=nach.left+nach.width/2;
+  const vom=sitz(von),feld=sitz(ziel);
+  if(!vom||!feld||!ids.length)return;
+  // Ziel ist der Name des angegriffenen Spielers; ist er nicht zu sehen, das Feld
+  const name=feld.querySelector('.head>b'),nr=name?.getBoundingClientRect(),nach=nr?.width?nr:feld.getBoundingClientRect();
+  if(!nach.width)return;
+  const x2=nach.left+Math.min(nach.width/2,70);
   const wege=ids.slice(0,20).map(id=>(vom.querySelector(`.card[data-id="${CSS.escape(id)}"]`)||vom).getBoundingClientRect()).map((r,i)=>{
     const x1=r.left+r.width/2,y1=r.top+r.height/2,
-      y2=y1<nach.top?nach.top+6:nach.bottom-6, // Pfeil endet am Feldrand, verdeckt weder Namen noch Leben
-      ex=x2+(i-(ids.length-1)/2)*14,d=`M${x1} ${y1} Q${x1} ${(y1+y2)/2} ${ex} ${y2}`;
+      y2=y1<nach.top+nach.height/2?nach.top-2:nach.bottom+2, // die Spitze berührt den Namen, verdeckt ihn aber nicht
+      ex=x2+Math.max(-40,Math.min(40,(i-(ids.length-1)/2)*12)),d=`M${x1} ${y1} Q${x1} ${(y1+y2)/2} ${ex} ${y2}`;
     return`<path d="${d}" fill="none" stroke="#ff453a" stroke-opacity=".35" stroke-width="13" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#ff6a4a" stroke-width="4" stroke-linecap="round" stroke-dasharray="14 8" marker-end="url(#spitze)"><animate attributeName="stroke-dashoffset" from="44" to="0" dur=".7s" repeatCount="indefinite"/></path>`});
   const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.id='pfeil';
   s.innerHTML=`<defs><marker id="spitze" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff8a6a"/></marker></defs>${wege.join('')}`;
   $('pfeil')?.remove();document.body.append(s);setTimeout(()=>s.remove(),3000);
+  if(nr?.width)stoss(vom,von,ids,nach);
+  if(nr?.width){name.classList.add('angegriffen');setTimeout(()=>name.classList.remove('angegriffen'),3000)}
 }
+
+/* die angreifende Karte springt kurz zum Namen und wieder zurück (als Abbild, damit kein Feldrand sie abschneidet) */
+function stoss(vom,von,ids,nach){
+  const feld=von===S.pid?Z().field:others[von]?.field||[];
+  ids.slice(0,12).forEach((id,i)=>{
+    const e=vom.querySelector(`.card[data-id="${CSS.escape(id)}"]`),c=feld.find(c=>c.id===id);if(!e||!c)return;
+    const r=e.getBoundingClientRect(),u=imgUrl(c);if(!r.width)return;
+    const w=Math.min(r.width,r.height*.72),h=w/.72,x=r.left+(r.width-w)/2,y=r.top+(r.height-h)/2;
+    const g=el('div',{className:'stoss'});if(u)g.style.backgroundImage=`url("${u}")`;else g.textContent=karteName(c);
+    g.style.cssText+=`;left:${x}px;top:${y}px;width:${w}px;height:${h}px`;document.body.append(g);
+    const dx=nach.left+Math.min(nach.width/2,70)-x-w/2,dy=nach.top+nach.height/2-y-h/2;
+    const a=g.animate([{transform:'none'},{transform:`translate(${dx*.85}px,${dy*.85}px) scale(1.12)`,offset:.5},{transform:'none'}],
+      {duration:1100,delay:i*140,easing:'cubic-bezier(.45,0,.35,1)',fill:'both'});
+    a.onfinish=a.oncancel=()=>g.remove();setTimeout(()=>g.remove(),1500+i*140);
+  });
+}
+
+/* beim Block stellt sich die blockende Kreatur vor den Angreifer: beide treffen sich kurz und gehen zurück */
+function blockZeigen(angreifer,verteidiger,paare){
+  if(!paare.length||!sitz(angreifer)||!sitz(verteidiger))return;
+  $('pfeil')?.remove();
+  const suche=(pid,id)=>{
+    let r=sitz(pid).querySelector(`.card[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+    if(!r?.width){ // Feld gerade eingeklappt: die Karte kommt aus der Kopfzeile des Spielers
+      const k=sitz(pid).querySelector('.head')?.getBoundingClientRect();
+      if(k?.width)r={left:k.left+k.width/2-45,top:k.top,width:90,height:125};
+    }
+    const c=(pid===S.pid?[...Z().field,...Z().grave]:others[pid]?.field||[]).find(c=>c.id===id);
+    return r?.width&&c?{r,c}:null;
+  };
+  const flieg=({r,c},zx,zy,z)=>{
+    const w=Math.min(r.width,r.height*.72),h=w/.72,x=r.left+(r.width-w)/2,y=r.top+(r.height-h)/2,u=imgUrl(c);
+    const g=el('div',{className:'stoss'});if(u)g.style.backgroundImage=`url("${u}")`;else g.textContent=karteName(c);
+    g.style.cssText+=`;left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${z}`;document.body.append(g);
+    const hin=`translate(${zx-x-w/2}px,${zy-y-h/2}px) scale(1.1)`;
+    const a=g.animate([{transform:'none'},{transform:hin,offset:.3},{transform:hin,offset:.72},{transform:'none'}],{duration:1700,easing:'ease-in-out',fill:'both'});
+    a.onfinish=a.oncancel=()=>g.remove();setTimeout(()=>g.remove(),2000);
+  };
+  for(const aid of new Set(paare.map(p=>p[0]))){
+    const a=suche(angreifer,aid),bs=paare.filter(p=>p[0]===aid).map(p=>suche(verteidiger,p[1])).filter(Boolean);
+    if(!a||!bs.length)continue;
+    const mitte=r=>[r.left+r.width/2,r.top+r.height/2],[ax,ay]=mitte(a.r),[bx,by]=mitte(bs[0].r);
+    const mx=ax+(bx-ax)/2,my=ay+(by-ay)/2,l=Math.hypot(bx-ax,by-ay)||1,ux=(bx-ax)/l,uy=(by-ay)/l,h=Math.min(a.r.height,110);
+    flieg(a,mx-ux*h*.35,my-uy*h*.35,44);
+    bs.forEach((b,i)=>flieg(b,mx+ux*h*.35+(i-(bs.length-1)/2)*Math.min(b.r.width,70)*.7,my+uy*h*.35,45));
+  }
+}
+window.blockZeigen=blockZeigen;
 
 /* ---------- Rückblick ---------- */
 let seit=[],war=false;
@@ -105,6 +160,8 @@ render=function(...a){
   return r;
 };
 document.head.append(el('style',{textContent:`
+.stoss{position:fixed;z-index:44;pointer-events:none;border-radius:7px;background:#333 center/cover;box-shadow:0 8px 22px #000c,0 0 0 2px #ff6a4a;font-size:11px}
+.head>b.angegriffen{outline:3px solid #ff6a4a;outline-offset:1px;border-radius:6px}
 #bar:not(.offen) :is(#einladen,#fehlerknopf){display:none}
 .qr{width:220px;margin:10px auto;background:#fff;border-radius:12px;padding:6px}.qr svg{width:100%;height:auto;display:block}
 .einladung{font-weight:700;color:#ffd60a;margin:6px 0}
