@@ -7,7 +7,8 @@ const teil=(id,titel,...inhalt)=>el('details',{id},el('summary',{textContent:tit
 const h2=lobby.querySelector('h2'),held=lobby.querySelector('.held'),deck=kind($('deck')),datei=kind($('file')),small=lobby.querySelector(':scope>small'),extra=lobby.querySelector('.lobbyextra');
 const bauen=el('button',{id:'deckbaubutton',type:'button',textContent:'🛠 Eigenes Deck bauen',onclick:()=>window.deckBauenFenster()});
 const reihe=el('div',{className:'lreihe'},$('deckinfo'),bauen);
-const verwalten=teil('lverwalten','📁 Decks verwalten',datei,$('deckfehler'),$('deckweg'),$('deckcheck'));
+const holen=el('button',{id:'deckholenknopf',type:'button',textContent:'📥 Geteiltes Deck übernehmen',onclick:()=>window.deckEinfuegen()});
+const verwalten=teil('lverwalten','📁 Decks verwalten',datei,holen,$('deckfehler'),$('deckweg'),$('deckcheck'));
 const sonst=teil('lsonst','⚙️ Mehr',extra,small);
 const links=el('div',{className:'lspalte'},...[$('resume'),$('name'),$('formatfeld'),deck,reihe].filter(Boolean));
 const rechts=el('div',{className:'lspalte'},...[$('create'),$('arena'),kind($('code')),$('msg'),verwalten,sonst].filter(Boolean));
@@ -15,9 +16,12 @@ for(const x of [...lobby.children])if(![h2,held,$('resume'),$('name'),$('formatf
 lobby.append(h2,...(held?[held]:[]),links,rechts);
 const auf=()=>{if(!decks.size||[...decks.values()].every(d=>d.eigen))verwalten.open=true};
 const altListe=deckList;
-deckList=function(...a){const r=altListe.apply(this,a);auf();bauen.hidden=![...decks.values()].some(d=>!d.eigen);return r};
+deckList=function(...a){const r=altListe.apply(this,a);auf();bauen.hidden=![...decks.values()].some(d=>!d.eigen);knopftext();return r};
+const knopftext=()=>bauen.textContent=decks.get($('deck').value)?.eigen?'✏️ Deck bearbeiten':'🛠 Eigenes Deck bauen';
+$('deck').addEventListener('change',knopftext);$('format')?.addEventListener('change',knopftext);
 const warte=setInterval(()=>{if(!window.READY)return;clearInterval(warte);auf();bauen.hidden=!decks.size;if($('deckfehler').textContent)verwalten.open=true},200);
 document.head.append(el('style',{textContent:`
+.dbgross#dbimport .dbtitel{flex-basis:auto}#dbimport textarea{background:#1c1c1e;color:#fff;border:1px solid #ffffff30;border-radius:10px;padding:8px}
 .lspalte{display:flex;flex-direction:column;gap:10px;min-width:0;flex:none}
 #lobby>*{flex-shrink:0}
 .lreihe{display:flex;gap:8px}.lreihe>button{flex:1;font-size:14px!important;margin:0!important}

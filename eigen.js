@@ -38,7 +38,7 @@ function deckBauen(e){
   }
   const alle=[...(cmd?[cmd]:[]),...karten];
   const farben=[...new Set(alle.flatMap(farbId))];
-  const json={format:1,id:e.id,name:e.name,version:'e'+e.stand,commander:cmd?[cmd.k]:[],karten:alle,sideboard:side,spielsteine:steine,
+  const json={format:1,id:e.id,beschreibung:e.notiz||'',name:e.name,version:'e'+e.stand,commander:cmd?[cmd.k]:[],karten:alle,sideboard:side,spielsteine:steine,
     modus:e.modus==='standard'?'standard':'',farbe:farben.length===1?FNAME[farben[0]]:farben.length?'':'Farblos',quellen:ids.map(i=>decks.get(i).json.name)};
   const byK=new Map([...alle,...side,...steine].map(c=>[c.k,c]));
   const vorne=cmd||karten.find(c=>!istBasis(c))||karten[0];
@@ -99,11 +99,11 @@ const ARTEN=[['Creature','Kreaturen'],['Planeswalker','Planeswalker'],['Instant|
 const artVon=c=>{if(/Land/.test(typ(c))&&!/Creature/.test(typ(c)))return ARTEN.length-1;const i=ARTEN.findIndex(([r])=>new RegExp(r).test(typ(c)));return i<0?ARTEN.length-1:i};
 const FARBEN=[['W','Weiß','#f3ecd0'],['U','Blau','#2f7fd6'],['B','Schwarz','#3b3540'],['R','Rot','#d0452f'],['G','Grün','#2f8a4a'],['C','Farblos','#9a9a9a']];
 const farbRang=c=>{const f=farbId(c);return f.length===1?'WUBRG'.indexOf(f[0]):f.length?5:6};
-let formatFragen=false;
+let formatFragen=false,notizOffen=false;
 let sortierung='art';try{sortierung=localStorage.getItem('spieltisch-sortierung')||'art'}catch(x){}
 const leerFilter=()=>({text:'',farben:[],typ:'',mana:''});
 let e=null,filter=leerFilter(),insSide=false,nurMeine=false;
-const neu=()=>({id:'eigen-'+uid(),name:'',modus:$('format')?.value==='commander'?'commander':'standard',commander:null,karten:[],side:[],stand:0});
+const neu=()=>({id:'eigen-'+uid(),name:'',notiz:'',modus:$('format')?.value==='commander'?'commander':'standard',commander:null,karten:[],side:[],stand:0});
 function zu(){feld.hidden=true;designOffen='';e=null;document.body.classList.remove('baut')}
 const bildUrl=r=>imgUrl({deck:r.d,k:r.k});
 const liste=()=>insSide&&e.modus==='standard'?e.side:e.karten;
@@ -187,6 +187,76 @@ function speichern(){
   zu();deckList(id);$('deck').dispatchEvent(new Event('change'));
   $('msg').textContent=`„${name}“ ist gespeichert und ausgewählt.`;
 }
+/* ---------- Teilen: nur Kartennamen, Anzahl, Design-Kennung und Notiz, keine Bilder ---------- */
+const bildId=(c,d,k)=>inf(c).illustration_id||inf(c).card_faces?.[0]?.illustration_id||inf(c).id||d+'~'+k;
+const b64=u=>{let t='';for(let i=0;i<u.length;i+=4096)t+=String.fromCharCode(...u.subarray(i,i+4096));return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const ab64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const durch=async(u,strom)=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(strom)).arrayBuffer());
+async function packen(e){
+  const z=r=>{const c=quellKarte(r.d,r.k);return[r.n,enName(c),bildId(c,r.d,r.k)]};
+  const u=new TextEncoder().encode(JSON.stringify({i:e.id,n:e.name,m:e.modus,s:e.stand,t:e.notiz||'',c:e.commander?z({...e.commander,n:1}):null,k:e.karten.map(z),b:(e.side||[]).map(z)}));
+  return window.CompressionStream?'SPD1.'+b64(await durch(u,new CompressionStream('deflate-raw'))):'SPD0.'+b64(u);
+}
+async function auspacken(text){
+  const m=/SPD([01])\.([A-Za-z0-9_-]+)/.exec(text||'');if(!m)throw new Error('Das ist kein Deck-Link.');
+  if(m[2].length>40000)throw new Error('Der Link ist zu lang.');
+  let u=ab64(m[2]);if(m[1]==='1')u=await durch(u,new DecompressionStream('deflate-raw'));
+  const j=JSON.parse(new TextDecoder().decode(u)),v=vorrat(),fehlt=[];
+  const kurz=(x,n)=>String(x??'').slice(0,n);
+  const hol=a=>{const name=kurz(a?.[1],120),x=v.find(x=>enName(x.c)===name);if(!x){fehlt.push(name);return null}
+    const w=x.varianten.find(y=>bildId(y.c,y.d,y.k)===a[2])||x;return{d:w.d,k:w.k,n:Math.max(1,Math.min(99,a[0]|0))}};
+  const liste=l=>(Array.isArray(l)?l.slice(0,300):[]).map(hol).filter(Boolean);
+  const c=j.c?hol(j.c):null;
+  const e={id:/^eigen-[\w-]{1,30}$/.test(j.i)?j.i:'eigen-'+uid(),name:kurz(j.n,40)||'Geteiltes Deck',modus:j.m==='commander'?'commander':'standard',
+    stand:+j.s||Date.now(),notiz:kurz(j.t,3000),commander:c?{d:c.d,k:c.k}:null,karten:liste(j.k),side:liste(j.b)};
+  return{e,fehlt};
+}
+async function einlesen(text){
+  try{
+    if(!quellen().length)throw new Error('Lade zuerst deine Deckdateien, dann den Link noch einmal öffnen.');
+    const{e:neues,fehlt}=await auspacken(text);
+    if(fehlt.length)return alert(`„${neues.name}“ kann nicht übernommen werden. Auf diesem Gerät fehlen ${fehlt.length} Karten, zum Beispiel: ${[...new Set(fehlt)].slice(0,8).join(', ')}. Ladet dieselben Deckdateien.`),false;
+    const alt=lesen().find(x=>x.id===neues.id);
+    if(alt){
+      if(alt.stand===neues.stand)return note(`„${neues.name}“ ist schon auf diesem Stand.`),false;
+      if(!confirm(alt.stand>neues.stand?`Dein Stand von „${alt.name}“ ist NEUER als der geteilte. Trotzdem ersetzen?`:`„${alt.name}“ auf den neueren Stand bringen?`))return false;
+    }
+    schreiben([...lesen().filter(x=>x.id!==neues.id),neues]);decks.delete(neues.id);auffrischen();
+    if($('format')){$('format').value=neues.modus;try{localStorage.setItem('spieltisch-format',neues.modus)}catch(x){}}
+    deckList(neues.id);$('msg').textContent=`„${neues.name}“ ist übernommen.`;
+    if(!feld.hidden){e=structuredClone(neues);formatFragen=false;malen()}
+    return true;
+  }catch(x){alert('Übernehmen hat nicht geklappt: '+x.message);return false}
+}
+window.deckEinlesen=einlesen;
+/* speichert, ohne das Fenster zu schließen */
+function sichern(){
+  const name=e.name.trim();if(!name){note('Gib dem Deck zuerst einen Namen.');feld.querySelector('#dbname').focus();return false}
+  const l=lesen(),alt=l.find(x=>x.id===e.id),ohne=x=>JSON.stringify({...x,stand:0});
+  e.name=name;if(!alt||ohne(alt)!==ohne(e))e.stand=Date.now();
+  schreiben([...l.filter(x=>x.id!==e.id),e]);auffrischen();return true;
+}
+async function teilen(){
+  if(!sichern())return;
+  const link=location.origin+location.pathname+'#deck='+await packen(e);
+  malen();
+  const f=el('div',{className:'dbgross',id:'dbteilen'},el('b',{className:'dbtitel',textContent:`„${e.name}“ teilen`}),
+    el('div',{className:'dbtext',textContent:'Schick den Link deinen Kumpels. Er enthält Kartennamen, Anzahl und deine Notizen, keine Bilder. Sie brauchen dieselben Deckdateien.'}),
+    el('textarea',{id:'dblink',readOnly:true,value:link,onclick:ev=>ev.target.select()}),
+    ...(navigator.share?[el('button',{className:'main',textContent:'📤 Verschicken',onclick:()=>navigator.share({title:'Deck '+e.name,url:link}).catch(()=>{})})]:[]),
+    el('button',{id:'dbkopieren',textContent:'📋 Link kopieren',onclick:ev=>{const t=feld.querySelector('#dblink');t.select();
+      (navigator.clipboard?.writeText(link)||Promise.reject()).then(()=>ev.target.textContent='✓ Kopiert',()=>{document.execCommand('copy');ev.target.textContent='✓ Kopiert'})}}),
+    el('button',{textContent:'Schließen',onclick:()=>f.remove()}));
+  feld.append(f);
+}
+function einfuegen(){
+  const t=el('textarea',{id:'dbeingabe',placeholder:'Deck-Link hier einfügen'});
+  const f=el('div',{className:'dbgross',id:'dbimport'},el('b',{className:'dbtitel',textContent:'Geteiltes Deck übernehmen'}),t,
+    el('button',{id:'dbuebernehmen',className:'main',textContent:'Übernehmen',onclick:async()=>{if(await einlesen(t.value))f.remove()}}),
+    el('button',{textContent:'Abbrechen',onclick:()=>f.remove()}));
+  (feld.hidden?document.body:feld).append(f);
+}
+window.deckEinfuegen=einfuegen;
 function loeschen(){
   if(!confirm(`Dein Deck „${e.name}“ löschen?`))return;
   schreiben(lesen().filter(x=>x.id!==e.id));decks.delete(e.id);deckList();e=neu();formatFragen=true;malen();
@@ -241,6 +311,8 @@ function malen(){
       el('input',{id:'dbname',placeholder:'Name des Decks',maxLength:40,value:e.name,oninput:ev=>e.name=ev.target.value}),
       auswahl(e.modus,[['standard','Standard (60)'],['commander','Commander (100)']],m=>{e.modus=m;if(m==='standard'&&e.commander){e.karten.push({...e.commander,n:1});e.commander=null}if(m==='commander'){e.karten.push(...e.side);e.side=[];insSide=false}malen()},'dbmodus'),
       el('button',{id:'dbspeichern',className:'main',textContent:'Speichern',onclick:speichern}),
+      el('button',{id:'dbteilenknopf',textContent:'📤 Teilen',onclick:teilen}),
+      el('button',{id:'dbholen',textContent:'📥 Einfügen',title:'Geteiltes Deck übernehmen',onclick:einfuegen}),
       ...(gespeichert.some(x=>x.id===e.id)?[el('button',{id:'dbkopie',textContent:'Kopie',onclick:()=>{e={...structuredClone(e),id:'eigen-'+uid(),name:(e.name+' Kopie').slice(0,40)};speichern()}}),
         el('button',{id:'dbweg',textContent:'🗑',title:'Deck löschen',onclick:loeschen})]:[])),
     el('div',{className:'dbstand'},
@@ -251,6 +323,8 @@ function malen(){
       el('span',{className:'dbkurve',title:'Manakurve 0 bis 6+'},...kurve.map((n,i)=>el('i',{title:`${i===6?'6+':i} Mana: ${n}`},el('u',{style:`height:${Math.round(n/max*24)}px`}),el('s',{textContent:i===6?'6+':i})))),
       el('button',{id:'dblaender',textContent:'Länder auffüllen',onclick:auffuellen}),
       ...(cmdK?[el('button',{id:'dbcmd',textContent:`👑 ${cmdK.name} ✕`,title:'Commander wechseln',onclick:()=>{e.commander=null;malen()}})]:[])),
+    el('details',{id:'dbnotizen',open:notizOffen,ontoggle:ev=>notizOffen=ev.target.open},el('summary',{textContent:`📝 Notizen${e.notiz?' ✓':''}`}),
+      el('textarea',{id:'dbnotiz',maxLength:3000,placeholder:'Spielweise, Ideen, Karten zum Testen …',value:e.notiz||'',oninput:ev=>e.notiz=ev.target.value})),
     el('div',{className:'dbfilter'},suche,
       el('span',{className:'dbfarben'},...FARBEN.map(([f,t,farbe])=>el('button',{id:'dbf-'+f,title:t,ariaLabel:t,className:'dbfarbe'+(filter.farben.includes(f)?' an':''),style:'--f:'+farbe,textContent:f==='C'?'◇':'',
         onclick:()=>{filter.farben=filter.farben.includes(f)?filter.farben.filter(x=>x!==f):[...filter.farben,f];malen()}}))),
@@ -305,6 +379,14 @@ const altPublish=publish;
 publish=function(...a){entflechten();return altPublish.apply(this,a)};
 const altRender=render;
 render=function(...a){if(S)entflechten();return altRender.apply(this,a)};
+/* Link mit Deck geöffnet */
+async function ausAdresse(){
+  if(window.BOT||!location.hash.startsWith('#deck='))return;
+  const t=location.hash.slice(6);window.history.replaceState(null,'',location.pathname+location.search);
+  await einlesen(t);
+}
+const warte=setInterval(()=>{if(!window.READY)return;clearInterval(warte);ausAdresse()},250);
+addEventListener('hashchange',ausAdresse);
 const weg=$('deckweg');
 if(weg){const alt=weg.onclick;weg.onclick=async function(ev){
   const id=$('deck').value;
@@ -343,6 +425,13 @@ document.head.append(el('style',{textContent:`
 #dbformat{flex-direction:column;flex-wrap:nowrap}
 #deckbau #dbformat button{width:min(340px,90vw);min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:18px}
 #dbformat small{font-size:12px;opacity:.85}
+#dbnotizen{flex:none}#dbnotizen summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
+#dbnotiz{width:100%;min-height:96px;box-sizing:border-box}
+#deckbau textarea,#dbimport textarea{background:#1c1c1e;color:#fff;border:1px solid #ffffff30;border-radius:10px;padding:8px;font:inherit;font-size:16px}
+#dbteilen,#dbimport{flex-direction:column;flex-wrap:nowrap;overflow:auto;justify-content:safe center}
+#dblink,#dbeingabe{width:min(420px,90vw);height:90px;flex:none;word-break:break-all}
+#deckbau #dbteilen button,#dbimport button{width:min(320px,90vw);min-height:46px}
+.dbtext{max-width:420px;text-align:center;font-size:14px}
 #dbdesigns{overflow:auto;flex-wrap:wrap;align-content:flex-start;justify-content:center}
 .dbtitel{flex-basis:100%;text-align:center}.dbdesign{display:flex;flex-direction:column;gap:4px;width:min(150px,42vw)}
 .dbdesign.drin .dbbild{border-color:#30d158}#dbdesigns .dbdesign img{max-height:none;max-width:100%;width:100%;border-radius:6px}
